@@ -1,0 +1,13 @@
+{
+  "name": "@smt/agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "sharp": "^0.34.5",
+    "@smt/db": "workspace:*"
+  }
+}

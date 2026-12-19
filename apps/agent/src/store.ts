@@ -1,0 +1,102 @@
+import { DatabaseSync } from 'node:sqlite'
+import type { Frame } from '@smt/db'
+
+export type OutboxRow = {
+  id: number
+  table_name: string
+  row_json: string
+  created_at: string
+  sent_at: string | null
+}
+
+export type Store = {
+  enqueue(table: string, row: object): void
+  takeUnsent(limit: number): OutboxRow[]
+  markSent(ids: number[]): void
+  addFrame(frame: Frame): void
+  framesBetween(from: string, to: string): Frame[]
+  get(key: string): string | undefined
+  set(key: string, value: string | null): void
+  close(): void
+}
+
+const SCHEMA = `
+create table if not exists outbox (
+  id integer primary key autoincrement,
+  table_name text not null,
+  row_json text not null,
+  created_at text not null,
+  sent_at text
+);
+create index if not exists outbox_unsent on outbox (sent_at) where sent_at is null;
+create table if not exists frames (
+  id text primary key,
+  tick_id text not null,
+  ts text not null,
+  monitor integer not null,
+  focused integer not null,
+  width integer not null,
+  height integer not null,
+  path text not null,
+  sha1 text not null
+);
+create index if not exists frames_ts on frames (ts);
+create table if not exists kv (key text primary key, value text not null);
+`
+
+type FrameRow = Omit<Frame, 'focused'> & { focused: number }
+
+export function openStore(path: string, now: () => Date = () => new Date()): Store {
+  const db = new DatabaseSync(path)
+  db.exec('pragma journal_mode = wal')
+  db.exec(SCHEMA)
+  return {
+    enqueue(table, row) {
+      db.prepare('insert into outbox (table_name, row_json, created_at) values (?, ?, ?)').run(
+        table,
+        JSON.stringify(row),
+        now().toISOString(),
+      )
+    },
+    takeUnsent(limit) {
+      return db
+        .prepare('select * from outbox where sent_at is null order by id limit ?')
+        .all(limit) as OutboxRow[]
+    },
+    markSent(ids) {
+      const mark = db.prepare('update outbox set sent_at = ? where id = ?')
+      const at = now().toISOString()
+      for (const id of ids) mark.run(at, id)
+    },
+    addFrame(f) {
+      db.prepare('insert or replace into frames values (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        f.id,
+        f.tick_id,
+        f.ts,
+        f.monitor,
+        f.focused ? 1 : 0,
+        f.width,
+        f.height,
+        f.path,
+        f.sha1,
+      )
+    },
+    framesBetween(from, to) {
+      const rows = db
+        .prepare('select * from frames where ts >= ? and ts < ? order by ts, monitor')
+        .all(from, to) as FrameRow[]
+      return rows.map((r) => ({ ...r, focused: r.focused === 1 }))
+    },
+    get(key) {
+      const row = db.prepare('select value from kv where key = ?').get(key) as
+        | { value: string }
+        | undefined
+      return row?.value
+    },
+    set(key, value) {
+      if (value === null) db.prepare('delete from kv where key = ?').run(key)
+      else db.prepare('insert or replace into kv values (?, ?)').run(key, value)
+    },
+    close: () => db.close(),
+  }
+}
