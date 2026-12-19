@@ -13,6 +13,7 @@ import { IST_MIN } from '../mcp/timespec.ts'
 export const ASK_DELAY_MS = 2 * 3_600_000
 export const SHARE = 0.1
 export const DEFAULT_MAX = 150
+export const DEFAULT_DAYS = 28
 const TICK_MIN = 2
 const MIN_MS = 60_000
 const WINDOW_MIN = 120

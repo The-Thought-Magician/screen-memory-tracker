@@ -8,6 +8,7 @@ import { streamOutput } from '../test/stream.ts'
 import { QUOTA_KEY } from './analyse.ts'
 import type { Spawn } from './claude.ts'
 import { type Cli, runCli } from './cli.ts'
+import { AT_KEY } from './eval/schedule.ts'
 import { openStore } from './store.ts'
 import { LAST } from './tick.ts'
 
@@ -70,6 +71,7 @@ describe('smt status', () => {
       'last tick: none',
       'paused: no',
       'quota pause: none',
+      'weekly eval: never',
       'unsent rows: 0',
       'last batch: none',
       'today: 0 calls, 0 tokens in, 0 out',
@@ -80,6 +82,7 @@ describe('smt status', () => {
     const store = openStore(join(dir, 'agent.db'), () => NOW)
     store.set(LAST, '2026-12-19T09:58:00.000Z')
     store.set(QUOTA_KEY, '2026-12-19T10:30:00.000Z')
+    store.set(AT_KEY, '2026-12-14T00:31:00.000Z')
     store.enqueue('ticks', { id: 't1' })
     store.enqueue('ticks', { id: 't2' })
     store.markSent(store.takeUnsent(1).map((r) => r.id))
@@ -102,6 +105,7 @@ describe('smt status', () => {
       'last tick: 2026-12-19T09:58:00.000Z',
       'paused: yes',
       'quota pause: until 2026-12-19T10:30:00.000Z',
+      'weekly eval: 2026-12-14T00:31:00.000Z',
       'unsent rows: 6',
       '  batches: 2 unsent, 0 sent',
       '  call_ledger: 3 unsent, 0 sent',

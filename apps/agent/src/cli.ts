@@ -19,6 +19,7 @@ import { askBaseline } from './baseline.ts'
 import { createClaude, type Spawn, spawnProcess } from './claude.ts'
 import { dataDirOf, withEnvFile } from './env.ts'
 import { evalCommand } from './eval/command.ts'
+import { AT_KEY } from './eval/schedule.ts'
 import { flush } from './flush.ts'
 import { IST_MIN } from './mcp/timespec.ts'
 import { capFromEnv as nightlyCap, runNightly } from './nightly/run.ts'
@@ -44,6 +45,7 @@ function status(cli: Cli): void {
   const store = openStore(join(dataDir, 'agent.db'))
   const lastTick = store.get(LAST)
   const quota = store.get(QUOTA_KEY)
+  const weekly = store.get(AT_KEY)
   const counts = store.counts()
   const batch = store.latest<Batch>('batches')
   const today = dayBounds(logicalDay(now.toISOString(), IST_MIN), IST_MIN)
@@ -55,6 +57,7 @@ function status(cli: Cli): void {
   cli.out(`last tick: ${lastTick ?? 'none'}`)
   cli.out(`paused: ${isPaused(dataDir, now) ? 'yes' : 'no'}`)
   cli.out(`quota pause: ${quotaText}`)
+  cli.out(`weekly eval: ${weekly ?? 'never'}`)
   cli.out(`unsent rows: ${counts.reduce((n, c) => n + c.unsent, 0)}`)
   for (const c of counts) cli.out(`  ${c.table_name}: ${c.unsent} unsent, ${c.sent} sent`)
   cli.out(

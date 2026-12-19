@@ -15,6 +15,9 @@ import { createChange } from './change.ts'
 import { createClaude, spawnProcess } from './claude.ts'
 import { drain } from './drain.ts'
 import { dataDirOf, withEnvFile } from './env.ts'
+import { draft } from './eval/draft.ts'
+import { DEFAULT_DAYS, DEFAULT_MAX, generate } from './eval/generate.ts'
+import { runWeekly, WEEK_KEY, weeklyDue } from './eval/schedule.ts'
 import { flush } from './flush.ts'
 import { createInstaller } from './install.ts'
 import { createLock, type Lock } from './lock.ts'
@@ -154,6 +157,24 @@ async function nightly(): Promise<void> {
   if (!ran) console.error('nightly skipped: analysis is running')
 }
 
+async function evalWeekly(): Promise<void> {
+  if (!query || !env.READER_DATABASE_URL) return
+  const now = new Date()
+  const state = {
+    doneWeek: deps.store.get(WEEK_KEY),
+    nightlySettled: settledDay === today(now),
+    screen: await deps.desk.state(),
+  }
+  if (!weeklyDue(now, state)) return
+  const reader = neonQuery(env.READER_DATABASE_URL)
+  const steps = {
+    generate: () => generate(query, now, { max: DEFAULT_MAX, days: DEFAULT_DAYS }),
+    draft: () => draft({ ...sharedDeps, reader, writer: query }),
+  }
+  const ran = await analysis.run(async () => console.error(await runWeekly(deps.store, steps, now)))
+  if (!ran) console.error('weekly eval skipped: analysis is running')
+}
+
 async function send(): Promise<void> {
   if (!query) return
   const result = await flush(deps.store, query)
@@ -228,6 +249,9 @@ schedule()
 every(ANALYSE_MS, analysis, analyse)
 every(BACKFILL_CHECK_MS, backfilling, backfill)
 every(FLUSH_MS, sending, send)
-every(NIGHTLY_CHECK_MS, nightlying, nightly)
+every(NIGHTLY_CHECK_MS, nightlying, async () => {
+  await nightly()
+  await evalWeekly()
+})
 every(DAY_MS, pruning, clean)
 void pruning.run(clean)

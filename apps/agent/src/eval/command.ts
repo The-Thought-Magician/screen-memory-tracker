@@ -8,14 +8,13 @@ import type { Cli } from '../cli.ts'
 import { dataDirOf } from '../env.ts'
 import { openStore } from '../store.ts'
 import { draft } from './draft.ts'
-import { DEFAULT_MAX, generate } from './generate.ts'
+import { DEFAULT_DAYS, DEFAULT_MAX, generate } from './generate.ts'
 import { formatReport, report } from './report.ts'
 import { type Answerer, capFromEnv, runEval } from './run.ts'
 
 const USAGE =
   'usage: smt eval generate [--max 150] [--days 28] | draft | run [--variant b0|full] [--limit 60] [--run id] | report [run_id]'
 const DEFAULT_LIMIT = 60
-const DEFAULT_DAYS = 28
 const VARIANTS: readonly EvalVariant[] = ['b0', 'full']
 
 function flag(args: string[], name: string): string | undefined {
