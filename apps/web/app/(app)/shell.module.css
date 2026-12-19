@@ -1,0 +1,44 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 1.2rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.nav {
+  display: flex;
+  gap: 1rem;
+  flex: 1;
+}
+
+.nav a {
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.online,
+.offline {
+  font-size: 0.85rem;
+}
+
+.online {
+  color: var(--good);
+}
+
+.offline {
+  color: var(--bad);
+}
+
+.out {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.main {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.2rem 4rem;
+}

@@ -1,0 +1,57 @@
+.form {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.totals {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+
+.totals div {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.6rem 1rem;
+  min-width: 9rem;
+}
+
+.totals dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.totals dd {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.chart {
+  width: 100%;
+  max-width: 34rem;
+  height: auto;
+}
+
+.text {
+  fill: var(--text);
+  font-size: 11px;
+}
+
+.outer {
+  fill: var(--line);
+}
+
+.inner {
+  fill: var(--accent);
+}
