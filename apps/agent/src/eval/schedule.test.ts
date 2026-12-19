@@ -51,16 +51,27 @@ describe('runWeekly', () => {
 
   it('marks the week after both steps work', async () => {
     const kv = new Map<string, string | null>()
-    const store = { set: (k: string, v: string | null) => void kv.set(k, v) }
+    const store = {
+      get: (k: string) => kv.get(k) ?? undefined,
+      set: (k: string, v: string | null) => void kv.set(k, v),
+    }
     expect(await runWeekly(store, steps(true), monday)).toBe('weekly eval: made 4, drafted 3')
     expect(kv.get(WEEK_KEY)).toBe('2026-W51')
     expect(kv.get(AT_KEY)).toBe(monday.toISOString())
   })
 
-  it('leaves the week open when the draft fails', async () => {
+  it('leaves the week open when the draft fails, and closes it after 3 failed tries', async () => {
     const kv = new Map<string, string | null>()
-    const store = { set: (k: string, v: string | null) => void kv.set(k, v) }
-    expect(await runWeekly(store, steps(false), monday)).toContain('draft failed: x')
-    expect(kv.size).toBe(0)
+    const store = {
+      get: (k: string) => kv.get(k) ?? undefined,
+      set: (k: string, v: string | null) => void kv.set(k, v),
+    }
+    expect(await runWeekly(store, steps(false), monday)).toContain('draft failed (try 1 of 3): x')
+    expect(kv.get(WEEK_KEY)).toBeUndefined()
+    await runWeekly(store, steps(false), monday)
+    expect(kv.get(WEEK_KEY)).toBeUndefined()
+    await runWeekly(store, steps(false), monday)
+    expect(kv.get(WEEK_KEY)).toBe('2026-W51')
+    expect(kv.get(AT_KEY)).toBeUndefined()
   })
 })
