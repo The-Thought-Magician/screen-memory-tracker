@@ -43,7 +43,13 @@ async function reply(job: () => Promise<unknown>): Promise<Reply> {
 
 export function createServer(ctx: Ctx): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: '1.0.0' })
-  const range = (from: string, to: string) => boundsOf(from, to, ctx.now())
+  const range = (from: string, to: string) => {
+    const r = boundsOf(from, to, ctx.now())
+    return {
+      from: r.from,
+      to: Date.parse(r.to) > ctx.now().getTime() ? ctx.now().toISOString() : r.to,
+    }
+  }
   const tool = server.registerTool.bind(server)
 
   tool(
@@ -129,8 +135,7 @@ export function createServer(ctx: Ctx): McpServer {
     },
     ({ kind, person, status, from, to, as_of }) =>
       reply(async () => {
-        const asOf =
-          as_of === undefined ? ctx.now().toISOString() : boundsOf(as_of, as_of, ctx.now()).to
+        const asOf = as_of === undefined ? ctx.now().toISOString() : range(as_of, as_of).to
         return facts(ctx, { kind, person, status, range: range(from, to), asOf })
       }),
   )
@@ -169,15 +174,17 @@ export function createServer(ctx: Ctx): McpServer {
     ({ id }) => reply(() => get(ctx, id)),
   )
 
-  tool(
-    'sql',
-    {
-      description:
-        'Read-only escape hatch: one SELECT or WITH statement, 3 s timeout, 200 rows. Use only when the other tools cannot express the question.',
-      inputSchema: { query: z.string().min(1) },
-    },
-    ({ query }) => reply(() => sql(ctx, query)),
-  )
+  if (!ctx.noSql) {
+    tool(
+      'sql',
+      {
+        description:
+          'Read-only escape hatch: one SELECT or WITH statement, 3 s timeout, 200 rows. Use only when the other tools cannot express the question.',
+        inputSchema: { query: z.string().min(1) },
+      },
+      ({ query }) => reply(() => sql(ctx, query)),
+    )
+  }
 
   return server
 }

@@ -28,6 +28,7 @@ export type AnswerDeps = {
   now(): Date
   newId(): string
   dailyCap: number
+  purpose?: 'question' | 'eval'
   bin?: string
   timeoutMs?: number
 }
@@ -50,7 +51,12 @@ export function capFromEnv(env: NodeJS.ProcessEnv): number {
   return Number.isInteger(cap) && cap > 0 ? cap : DEFAULT_CAP
 }
 
-export function answerArgs(server: McpServer, env: NodeJS.ProcessEnv, asked: Date): string[] {
+export function answerArgs(
+  server: McpServer,
+  env: NodeJS.ProcessEnv,
+  asked: Date,
+  tools: readonly string[] = TOOLS,
+): string[] {
   const config = {
     mcpServers: {
       [SERVER_NAME]: {
@@ -60,6 +66,7 @@ export function answerArgs(server: McpServer, env: NodeJS.ProcessEnv, asked: Dat
         env: {
           READER_DATABASE_URL: env.READER_DATABASE_URL ?? '',
           SMT_NOW: asked.toISOString(),
+          ...(tools.includes('sql') ? {} : { SMT_NO_SQL: '1' }),
         },
       },
     },
@@ -78,7 +85,7 @@ export function answerArgs(server: McpServer, env: NodeJS.ProcessEnv, asked: Dat
     '--mcp-config',
     JSON.stringify(config),
     '--allowedTools',
-    TOOLS.map((t) => `${PREFIX}${t}`).join(','),
+    tools.map((t) => `${PREFIX}${t}`).join(','),
     '--append-system-prompt',
     answerPrompt(formatLocal(asked.toISOString(), IST_MIN)),
     '--input-format',
@@ -227,30 +234,36 @@ export async function answerQuestion(
   q: Asked,
   signal?: AbortSignal,
 ): Promise<Outcome> {
-  if (calledToday(deps) >= deps.dailyCap) {
+  const purpose = deps.purpose ?? 'question'
+  if (purpose === 'question' && calledToday(deps) >= deps.dailyCap) {
     return { ok: false, message: `Daily question limit reached (${deps.dailyCap}). Try tomorrow.` }
   }
   const asked = new Date(q.asked_at)
   await mkdir(deps.cwd, { recursive: true })
   const env: NodeJS.ProcessEnv = { ...cleanEnv(deps.env), CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1' }
   for (const key of HIDDEN_ENV) delete env[key]
+  const tools = purpose === 'eval' ? TOOLS.filter((t) => t !== 'sql') : TOOLS
   const started = Date.now()
-  const ran = await deps.spawn(deps.bin ?? 'claude', answerArgs(deps.server, deps.env, asked), {
-    cwd: deps.cwd,
-    env,
-    input: userMessage([{ type: 'text', text: `Question: ${q.text}` }]),
-    timeoutMs: deps.timeoutMs ?? ANSWER_TIMEOUT_MS,
-    ...(signal ? { signal } : {}),
-  })
+  const ran = await deps.spawn(
+    deps.bin ?? 'claude',
+    answerArgs(deps.server, deps.env, asked, tools),
+    {
+      cwd: deps.cwd,
+      env,
+      input: userMessage([{ type: 'text', text: `Question: ${q.text}` }]),
+      timeoutMs: deps.timeoutMs ?? ANSWER_TIMEOUT_MS,
+      ...(signal ? { signal } : {}),
+    },
+  )
   const ms = Date.now() - started
   const result = parseRun(ran, ms)
   if (!result.ok) {
-    ledger(deps, 'question', q.id, result.usage, ms, `${result.kind}: ${result.message}`)
+    ledger(deps, purpose, q.id, result.usage, ms, `${result.kind}: ${result.message}`)
     return { ok: false, message: failureText(result.kind, result.message) }
   }
   const draft = readDraft(result.output)
   if (!draft) {
-    ledger(deps, 'question', q.id, result.usage, ms, 'schema: answer did not match the schema')
+    ledger(deps, purpose, q.id, result.usage, ms, 'schema: answer did not match the schema')
     return { ok: false, message: 'The answer came back in the wrong shape. Try asking again.' }
   }
   const { calls, outputs } = toolTrace(ran.stdout)
@@ -260,7 +273,7 @@ export async function answerQuestion(
     { range: rangeOf(draft.plan.time_spec, asked), label: draft.plan.time_spec },
     [q.text, formatLocal(q.asked_at, IST_MIN), ...outputs],
   )
-  ledger(deps, 'question', q.id, result.usage, ms, null)
+  ledger(deps, purpose, q.id, result.usage, ms, null)
   const row = storedRow(deps, q, draft, checked, calls, result.usage, ms)
   return { ok: true, text: checked.text, cited: checked.cited, row }
 }

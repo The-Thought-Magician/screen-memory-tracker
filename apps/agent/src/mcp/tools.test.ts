@@ -273,7 +273,9 @@ describe('metrics', () => {
     expect(day.stored).toMatchObject([{ id: '2026-12-17' }])
     const week = await metrics(db, WIDE, 'week')
     expect(week.rows.map((r) => r.key)).toEqual(['2026-12-14'])
-    expect(week.stored).toMatchObject([{ id: '2026-W51' }])
+    expect(week.stored).toEqual([])
+    const later = { ...db, now: () => new Date('2026-12-21T00:00:00Z') }
+    expect((await metrics(later, WIDE, 'week')).stored).toMatchObject([{ id: '2026-W51' }])
   })
 
   it('assigns a tick to the logical day of its own offset', async () => {

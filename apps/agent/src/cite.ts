@@ -60,6 +60,15 @@ export async function checkCitations(
   return { cited, dropped }
 }
 
+const NOTE = /^(?:Coverage: |Removed \d+ citation\(s\)|Numbers not found in the tool output: )/
+
+export function bodyOf(text: string): string {
+  return text
+    .split('\n\n')
+    .filter((p) => !NOTE.test(p))
+    .join('\n\n')
+}
+
 export type Draft = { text: string; coverage_note: string }
 
 export function compose(draft: Draft, dropped: string[], unverified: string[]): string {

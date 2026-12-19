@@ -166,6 +166,18 @@ describe('askBaseline', () => {
     expect(old.text).toContain('Removed 1 citation(s)')
   })
 
+  it('never reads rows after the asked time, even when the question names a later range', async () => {
+    const asked = {
+      ...Q,
+      text: 'What was the zebra work this week?',
+      asked_at: '2026-12-17T07:10:00.000Z',
+    }
+    await askBaseline(deps(), asked)
+    const listed = [...(prompts[0]?.matchAll(/"id":"(z\d+)"/g) ?? [])].map((m) => m[1])
+    expect(listed.length).toBeGreaterThan(0)
+    expect(listed.every((id) => Number(id?.slice(1)) < 10)).toBe(true)
+  })
+
   it('logs an eval ledger row, and the error when the call fails', async () => {
     await askBaseline(deps(), Q)
     result = {

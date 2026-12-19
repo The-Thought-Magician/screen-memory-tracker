@@ -283,6 +283,20 @@ describe('answerQuestion', () => {
     expect((await answerQuestion(deps({ dailyCap: 1 }), ASKED)).ok).toBe(true)
   })
 
+  it('logs eval answers as eval, ignores the question cap and leaves out sql', async () => {
+    ran.stdout = streamOutput({ output: answer({ cited: [] }) })
+    const d = deps({ dailyCap: 1, purpose: 'eval' })
+    await answerQuestion(d, ASKED)
+    await answerQuestion(d, ASKED)
+    expect(calls).toHaveLength(2)
+    expect(ledger().map((r) => r.purpose)).toEqual(['eval', 'eval'])
+    const args = calls[0]?.args ?? []
+    const allowed = args[args.indexOf('--allowedTools') + 1] ?? ''
+    expect(allowed).not.toContain('mcp__memory__sql')
+    expect(args.join(' ')).toContain('"SMT_NO_SQL":"1"')
+    expect(allowed).toContain('mcp__memory__timeline')
+  })
+
   it('reports a usage limit, a timeout and an odd answer, and logs each', async () => {
     ran.stdout = streamOutput({ isError: true, text: 'Claude usage limit reached' })
     expect(await answerQuestion(deps(), ASKED)).toMatchObject({

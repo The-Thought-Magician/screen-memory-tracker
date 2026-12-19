@@ -18,6 +18,7 @@ import { answerQuestion, capFromEnv, memoryServer, type Outcome } from './answer
 import { askBaseline } from './baseline.ts'
 import { createClaude, type Spawn, spawnProcess } from './claude.ts'
 import { dataDirOf, withEnvFile } from './env.ts'
+import { evalCommand } from './eval/command.ts'
 import { flush } from './flush.ts'
 import { IST_MIN } from './mcp/timespec.ts'
 import { capFromEnv as nightlyCap, runNightly } from './nightly/run.ts'
@@ -26,7 +27,7 @@ import { openStore } from './store.ts'
 import { LAST } from './tick.ts'
 
 const USAGE =
-  'usage: smt pause [minutes] | resume | status | flush | migrate | setup-code | nightly [--force] | ask [--baseline] "question"'
+  'usage: smt pause [minutes] | resume | status | flush | migrate | setup-code | nightly [--force] | ask [--baseline] "question" | eval generate|draft|run|report'
 
 export type Cli = {
   env: NodeJS.ProcessEnv
@@ -215,6 +216,8 @@ export async function runCli(args: string[], cli: Cli): Promise<number> {
         return await nightly(cli, args.slice(1))
       case 'ask':
         return await ask(cli, args.slice(1))
+      case 'eval':
+        return await evalCommand(cli, args.slice(1))
       default:
         cli.err(USAGE)
         return 2

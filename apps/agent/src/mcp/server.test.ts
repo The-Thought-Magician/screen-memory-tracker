@@ -78,3 +78,41 @@ describe('memory server', () => {
     expect(write.text).toMatch(/only a single SELECT/)
   })
 })
+
+describe('memory server without sql', () => {
+  it('does not offer the sql tool', async () => {
+    const bare = await memoryDb()
+    const [near, far] = InMemoryTransport.createLinkedPair()
+    await createServer({ ...bare, noSql: true }).connect(far)
+    const c = new Client({ name: 'test', version: '1.0.0' })
+    await c.connect(near)
+    expect((await c.listTools()).tools.map((t) => t.name)).not.toContain('sql')
+    await c.close()
+    await bare.close()
+  })
+})
+
+describe('memory server as of an earlier time', () => {
+  it('clamps every range to the asked time', async () => {
+    const early = await memoryDb()
+    const [near, far] = InMemoryTransport.createLinkedPair()
+    await createServer({ ...early, now: () => new Date('2026-12-17T05:30:00Z') }).connect(far)
+    const asked = new Client({ name: 'test', version: '1.0.0' })
+    await asked.connect(near)
+    const run = async (name: string, args: Record<string, unknown>) => {
+      const out = await asked.callTool({ name, arguments: args })
+      return JSON.parse((out.content as { text: string }[])[0]?.text ?? '')
+    }
+    const wide = { from: '2026-12-01', to: '2026-12-31' }
+    expect((await run('timeline', wide)).rows.map((r: { id: string }) => r.id)).toEqual([
+      'e0',
+      'e1',
+    ])
+    expect((await run('metrics', wide)).rows[0].active_min).toBe(22)
+    expect((await run('facts', { ...wide, kind: 'promise', as_of: '2027-01-01' })).as_of).toBe(
+      '2026-12-17T05:30:00.000Z',
+    )
+    await asked.close()
+    await early.close()
+  })
+})

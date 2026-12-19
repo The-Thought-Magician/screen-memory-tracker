@@ -36,7 +36,7 @@ SELECT * FROM (
   UNION ALL
   SELECT id, 'card', start_ts, ts_rank_cd(tsv, tq), title || '. ' || summary
   FROM cards, websearch_to_tsquery('english', $1) AS tq
-  WHERE tsv @@ tq AND start_ts < $3 AND end_ts > $2
+  WHERE tsv @@ tq AND start_ts < $3 AND end_ts > $2 AND end_ts <= $3
 ) r ORDER BY rank DESC, ts LIMIT ${BASELINE_ROWS}`
 
 export async function selectRows(reader: Query, question: string, range: Range): Promise<Row[]> {
@@ -66,7 +66,11 @@ export type BaselineDeps = Books & { claude: ClaudeCall; reader: Query }
 
 export async function askBaseline(deps: BaselineDeps, q: Asked): Promise<Outcome> {
   const asked = new Date(q.asked_at)
-  const range = findTime(q.text, asked) ?? resolveTime(DEFAULT_RANGE, asked)
+  const found = findTime(q.text, asked) ?? resolveTime(DEFAULT_RANGE, asked)
+  const range = {
+    from: found.from,
+    to: Date.parse(found.to) > asked.getTime() ? asked.toISOString() : found.to,
+  }
   const label = `${range.from} to ${range.to}`
   const rows = await selectRows(deps.reader, q.text, range)
   const prompt = baselinePrompt(q.text, formatLocal(q.asked_at, IST_MIN), rows)

@@ -27,6 +27,7 @@ const server = createServer({
     }
   },
   now: () => (asked ? new Date(asked) : new Date()),
+  ...(process.env.SMT_NO_SQL === '1' ? { noSql: true as const } : {}),
 })
 
 process.stdin.on('close', () => process.exit(0))

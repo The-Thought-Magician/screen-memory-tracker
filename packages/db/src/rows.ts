@@ -249,3 +249,56 @@ export type Answer = {
   model: string
   prompt_version: string
 }
+
+export type EvalType =
+  'last_time' | 'duration' | 'adjacency' | 'order' | 'count' | 'tracking' | 'abstain' | 'content'
+
+export type EvalSource = 'sql' | 'owner' | 'claude' | 'logged'
+export type EvalStatus = 'draft' | 'accepted' | 'rejected'
+
+type EvalBase = {
+  id: string
+  text: string
+  type: EvalType
+  asked_at: string
+  source: EvalSource
+  status: EvalStatus
+  created_at: string
+}
+
+export type EvalGold =
+  | { gold_kind: 'number'; gold: { value: number } }
+  | { gold_kind: 'minutes'; gold: { minutes: number } }
+  | { gold_kind: 'date'; gold: { day: string } }
+  | { gold_kind: 'ids'; gold: { ids: string[]; need: number; answer?: string } }
+  | { gold_kind: 'text'; gold: { answer: string } }
+  | { gold_kind: 'abstain'; gold: Record<string, never> }
+
+export type EvalQuestion = EvalBase & EvalGold
+
+export type EvalVariant = 'b0' | 'full'
+
+export type EvalRun = {
+  id: string
+  started_at: string
+  variants: EvalVariant[]
+  summary: Record<string, unknown> | null
+}
+
+export type EvalResult = {
+  id: string
+  run_id: string
+  variant: EvalVariant
+  question_id: string
+  answer_text: string
+  cited_ids: string[]
+  dropped: number
+  input_tokens: number
+  output_tokens: number
+  turns: number
+  latency_ms: number
+  score: number | null
+  correct: boolean | null
+  grader: 'code' | 'owner' | 'none'
+  created_at: string
+}

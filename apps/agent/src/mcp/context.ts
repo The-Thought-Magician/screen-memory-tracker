@@ -2,7 +2,7 @@ import type { Query } from '@smt/db'
 import { formatLocal } from '@smt/db/time'
 import { IST_MIN } from './timespec.ts'
 
-export type Ctx = { q: Query; sandbox: Query; now(): Date }
+export type Ctx = { q: Query; sandbox: Query; now(): Date; noSql?: true }
 
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::?\d{2})?)$/
 const RAW = new Set(['built_at'])

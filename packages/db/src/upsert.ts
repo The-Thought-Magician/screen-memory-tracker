@@ -12,6 +12,9 @@ import type {
   Entity,
   EntityAlias,
   Episode,
+  EvalQuestion,
+  EvalResult,
+  EvalRun,
   Fact,
   Frame,
   Mention,
@@ -348,6 +351,45 @@ export const specs = {
     'id',
     ['rating'],
   ),
+  eval_questions: spec<EvalQuestion>(
+    {
+      id: 'v',
+      text: 'v',
+      type: 'v',
+      asked_at: 'v',
+      gold: 'json',
+      gold_kind: 'v',
+      source: 'v',
+      status: 'v',
+      created_at: 'v',
+    },
+    'id',
+    null,
+  ),
+  eval_runs: spec<EvalRun>({ id: 'v', started_at: 'v', variants: 'arr', summary: 'json' }, 'id', [
+    'summary',
+  ]),
+  eval_results: spec<EvalResult>(
+    {
+      id: 'v',
+      run_id: 'v',
+      variant: 'v',
+      question_id: 'v',
+      answer_text: 'v',
+      cited_ids: 'arr',
+      dropped: 'v',
+      input_tokens: 'v',
+      output_tokens: 'v',
+      turns: 'v',
+      latency_ms: 'v',
+      score: 'v',
+      correct: 'v',
+      grader: 'v',
+      created_at: 'v',
+    },
+    'id',
+    ['score', 'correct', 'grader'],
+  ),
 } satisfies Record<string, Spec>
 
 export type TableName = keyof typeof specs
@@ -376,7 +418,7 @@ export async function upsertRows(
       const marks = names.map((name, c) => {
         const value = row[name] ?? null
         const kind = kinds[c] ?? 'v'
-        params.push(kind === 'json' ? JSON.stringify(value) : value)
+        params.push(kind === 'json' && value !== null ? JSON.stringify(value) : value)
         return `$${params.length}${CAST[kind]}`
       })
       return `(${marks.join(', ')})`

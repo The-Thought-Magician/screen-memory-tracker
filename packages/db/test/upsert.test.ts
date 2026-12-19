@@ -1,7 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { migrate } from '../src/migrate.ts'
 import type { Query } from '../src/query.ts'
-import type { Batch, CallLedger, Capture, Card, Coverage, Day, Tick } from '../src/rows.ts'
+import type {
+  Batch,
+  CallLedger,
+  Capture,
+  Card,
+  Coverage,
+  Day,
+  EvalQuestion,
+  EvalResult,
+  EvalRun,
+  Tick,
+} from '../src/rows.ts'
 import { type TableName, upsertRows } from '../src/upsert.ts'
 import { memoryDb } from './pg.ts'
 
@@ -212,5 +223,66 @@ describe('upsertRows', () => {
     await expect(
       upsertRows(q, 'ticks; DROP TABLE ticks' as TableName, [tick('x')]),
     ).rejects.toThrow(/not allowed/)
+  })
+})
+
+describe('eval tables', () => {
+  const question: EvalQuestion = {
+    id: 'q1',
+    text: 'When did I last use Figma?',
+    type: 'last_time',
+    asked_at: '2026-12-18T00:30:00.000Z',
+    source: 'sql',
+    status: 'accepted',
+    created_at: '2026-12-18T01:00:00.000Z',
+    gold_kind: 'date',
+    gold: { day: '2026-12-15' },
+  }
+  const run: EvalRun = {
+    id: 'r1',
+    started_at: '2026-12-18T01:00:00.000Z',
+    variants: ['b0', 'full'],
+    summary: null,
+  }
+  const result: EvalResult = {
+    id: 'x1',
+    run_id: 'r1',
+    variant: 'full',
+    question_id: 'q1',
+    answer_text: 'On 2026-12-15.',
+    cited_ids: ['e1', 'f,1'],
+    dropped: 0,
+    input_tokens: 900,
+    output_tokens: 40,
+    turns: 3,
+    latency_ms: 1500,
+    score: null,
+    correct: null,
+    grader: 'none',
+    created_at: '2026-12-18T01:01:00.000Z',
+  }
+
+  it('stores questions once, keeping the owner decision on a rerun', async () => {
+    await upsertRows(q, 'eval_questions', [question])
+    await q(`UPDATE eval_questions SET status = 'rejected' WHERE id = 'q1'`)
+    await upsertRows(q, 'eval_questions', [question])
+    expect(await q('SELECT status, gold FROM eval_questions')).toEqual([
+      { status: 'rejected', gold: { day: '2026-12-15' } },
+    ])
+  })
+
+  it('keeps a missing summary as SQL null and updates it later', async () => {
+    await upsertRows(q, 'eval_runs', [run])
+    expect(await q('SELECT summary IS NULL AS missing FROM eval_runs')).toEqual([{ missing: true }])
+    await upsertRows(q, 'eval_runs', [{ ...run, summary: { win: { pass: true } } }])
+    expect(await q('SELECT summary FROM eval_runs')).toEqual([{ summary: { win: { pass: true } } }])
+  })
+
+  it('stores a result and lets the owner grade it afterwards', async () => {
+    await upsertRows(q, 'eval_results', [result])
+    await upsertRows(q, 'eval_results', [{ ...result, score: 1, correct: true, grader: 'owner' }])
+    expect(await q('SELECT cited_ids, score, correct, grader FROM eval_results')).toEqual([
+      { cited_ids: ['e1', 'f,1'], score: 1, correct: true, grader: 'owner' },
+    ])
   })
 })

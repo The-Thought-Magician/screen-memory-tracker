@@ -87,7 +87,8 @@ export async function encodeShot(file: string): Promise<Block> {
   }
 }
 
-const LIMIT_TEXT = /usage limit|rate.?limit|limit reached|too many requests|\b429\b|overloaded/i
+export const LIMIT_TEXT =
+  /usage limit|rate.?limit|limit reached|too many requests|\b429\b|overloaded/i
 
 type Event = {
   type?: string

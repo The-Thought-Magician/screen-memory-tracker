@@ -32,7 +32,7 @@ SELECT * FROM (
 ORDER BY created_ts DESC LIMIT ${ROWS}`
 
 const FACTS = `
-SELECT id, kind, text, quote, capture_id, valid_from, valid_to FROM facts
+SELECT id, kind, text, quote, capture_id, valid_from, NULL::timestamptz AS valid_to FROM facts
 WHERE valid_from >= $1 AND valid_from < $2 AND valid_from <= $4
   AND (valid_to IS NULL OR valid_to > $4)
   AND ($3::text IS NULL OR kind = $3)
