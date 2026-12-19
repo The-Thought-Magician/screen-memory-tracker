@@ -147,6 +147,18 @@ describe('smt flush', () => {
   })
 })
 
+describe('smt nightly', () => {
+  it('needs DATABASE_URL', async () => {
+    expect(await runCli(['nightly'], cli())).toBe(1)
+    expect(err).toEqual(['DATABASE_URL is not set'])
+  })
+
+  it('runs the consolidation and reports the calls made', async () => {
+    expect(await runCli(['nightly', '--force'], cli({ DATABASE_URL: 'postgres://x' }))).toBe(0)
+    expect(out).toEqual(['nightly: 0 calls'])
+  })
+})
+
 describe('smt migrate', () => {
   it('applies the migrations through the connection', async () => {
     expect(await runCli(['migrate'], cli({ DATABASE_URL: 'postgres://x' }))).toBe(0)
@@ -156,7 +168,9 @@ describe('smt migrate', () => {
 
   it('says when nothing is left to apply', async () => {
     const done: Query = async (text) =>
-      text.startsWith('SELECT name') ? [{ name: '001_init.sql' }, { name: '002_reader.sql' }] : []
+      text.startsWith('SELECT name')
+        ? [{ name: '001_init.sql' }, { name: '002_reader.sql' }, { name: '003_nightly.sql' }]
+        : []
     await runCli(['migrate'], cli({ DATABASE_URL: 'postgres://x' }, done))
     expect(out).toEqual(['nothing to apply'])
   })

@@ -18,6 +18,7 @@ import { dataDirOf, withEnvFile } from './env.ts'
 import { flush } from './flush.ts'
 import { createInstaller } from './install.ts'
 import { createLock, type Lock } from './lock.ts'
+import { capFromEnv as nightlyCap, nightlyDue, runNightly, today } from './nightly/run.ts'
 import { isPaused } from './pause.ts'
 import { type Relay, startRelay } from './relay.ts'
 import { prune } from './shots.ts'
@@ -29,6 +30,7 @@ const TICK_MS = 2 * 60_000
 const ANALYSE_MS = 5 * 60_000
 const BACKFILL_CHECK_MS = 10 * 60_000
 const FLUSH_MS = 20 * 60_000
+const NIGHTLY_CHECK_MS = 30 * 60_000
 const DAY_MS = 86_400_000
 const env = withEnvFile(process.env, join(homedir(), '.config/smt/env'))
 const dataDir = dataDirOf(env)
@@ -80,6 +82,7 @@ const analysis = createLock(fail('analysis'))
 const backfilling = createLock(fail('backfill'))
 const sending = createLock(fail('flush'))
 const pruning = createLock(fail('prune'))
+const nightlying = createLock(fail('nightly'))
 const sharedDeps = {
   store: deps.store,
   dataDir,
@@ -94,6 +97,7 @@ const relay: Relay | undefined =
     ? openRelay(query, env.REDIS_URL, env.READER_DATABASE_URL)
     : undefined
 let lastBackfill: number | undefined
+let settledDay: string | undefined
 let timer: NodeJS.Timeout | undefined
 let stopping = false
 
@@ -126,6 +130,28 @@ async function backfill(): Promise<void> {
     console.error(`backfill ${results.length} of ${windows.length} windows`)
   })
   if (!ran) console.error('backfill skipped: analysis is running')
+}
+
+async function nightly(): Promise<void> {
+  if (!query) return
+  const day = today(new Date())
+  if (settledDay === day) return
+  if (!nightlyDue(new Date(), await deps.desk.state())) return
+  await sending.run(send)
+  const nightlyDeps = {
+    q: query,
+    claude: sharedDeps.claude,
+    newId: randomUUID,
+    dailyCap: nightlyCap(env),
+  }
+  const ran = await analysis.run(async () => {
+    const result = await runNightly(nightlyDeps, new Date())
+    if (result.clean) settledDay = day
+    console.error(
+      `nightly ${result.calls} calls${result.stopped ? `, stopped: ${result.stopped}` : ''}${result.done.length > 0 ? `: ${result.done.join(', ')}` : ''}`,
+    )
+  })
+  if (!ran) console.error('nightly skipped: analysis is running')
 }
 
 async function send(): Promise<void> {
@@ -202,5 +228,6 @@ schedule()
 every(ANALYSE_MS, analysis, analyse)
 every(BACKFILL_CHECK_MS, backfilling, backfill)
 every(FLUSH_MS, sending, send)
+every(NIGHTLY_CHECK_MS, nightlying, nightly)
 every(DAY_MS, pruning, clean)
 void pruning.run(clean)

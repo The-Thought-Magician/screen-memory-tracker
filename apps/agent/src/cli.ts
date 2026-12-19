@@ -20,12 +20,13 @@ import { createClaude, type Spawn, spawnProcess } from './claude.ts'
 import { dataDirOf, withEnvFile } from './env.ts'
 import { flush } from './flush.ts'
 import { IST_MIN } from './mcp/timespec.ts'
+import { capFromEnv as nightlyCap, runNightly } from './nightly/run.ts'
 import { isPaused, pauseFor, resume } from './pause.ts'
 import { openStore } from './store.ts'
 import { LAST } from './tick.ts'
 
 const USAGE =
-  'usage: smt pause [minutes] | resume | status | flush | migrate | setup-code | ask [--baseline] "question"'
+  'usage: smt pause [minutes] | resume | status | flush | migrate | setup-code | nightly [--force] | ask [--baseline] "question"'
 
 export type Cli = {
   env: NodeJS.ProcessEnv
@@ -97,6 +98,32 @@ async function migrateDb(cli: Cli): Promise<number> {
   const applied = await migrate(cli.connect(url))
   cli.out(applied.length > 0 ? `applied ${applied.join(', ')}` : 'nothing to apply')
   return 0
+}
+
+async function nightly(cli: Cli, args: string[]): Promise<number> {
+  const url = cli.env.DATABASE_URL
+  if (!url) {
+    cli.err('DATABASE_URL is not set')
+    return 1
+  }
+  const claude = createClaude({
+    spawn: cli.spawn,
+    cwd: join(dataDirOf(cli.env), 'claude'),
+    env: cli.env,
+  })
+  const result = await runNightly(
+    {
+      q: cli.connect(url),
+      claude,
+      newId: randomUUID,
+      dailyCap: nightlyCap(cli.env),
+      force: args.includes('--force'),
+    },
+    cli.now(),
+  )
+  cli.out(`nightly: ${result.calls} calls${result.stopped ? `, stopped: ${result.stopped}` : ''}`)
+  for (const line of result.done) cli.out(`  ${line}`)
+  return result.clean ? 0 : 1
 }
 
 async function setupCode(cli: Cli): Promise<number> {
@@ -184,6 +211,8 @@ export async function runCli(args: string[], cli: Cli): Promise<number> {
         return await migrateDb(cli)
       case 'setup-code':
         return await setupCode(cli)
+      case 'nightly':
+        return await nightly(cli, args.slice(1))
       case 'ask':
         return await ask(cli, args.slice(1))
       default:
