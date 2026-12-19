@@ -11,13 +11,20 @@ CREATE INDEX project_proposals_proposed_at_idx ON project_proposals (proposed_at
 CREATE VIEW commitments_view AS
 SELECT c.*,
   CASE
-    WHEN c.status = 'open'
-      AND COALESCE(
-        (SELECT max(e.ts) FROM commitment_events e WHERE e.commitment_id = c.id),
-        c.created_ts
-      ) < now() - interval '14 days'
-    THEN 'unconfirmed'
-    ELSE c.status
+    WHEN c.status <> 'open' THEN c.status
+    WHEN EXISTS (
+      SELECT 1 FROM commitment_events e
+      WHERE e.commitment_id = c.id AND e.by = 'owner' AND e.kind = 'done'
+    ) THEN 'done'
+    WHEN EXISTS (
+      SELECT 1 FROM commitment_events e
+      WHERE e.commitment_id = c.id AND e.by = 'owner' AND e.kind = 'dropped'
+    ) THEN 'dropped'
+    WHEN COALESCE(
+      (SELECT max(e.ts) FROM commitment_events e WHERE e.commitment_id = c.id),
+      c.created_ts
+    ) < now() - interval '14 days' THEN 'unconfirmed'
+    ELSE 'open'
   END AS shown_status
 FROM commitments c;
 

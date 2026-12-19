@@ -106,9 +106,7 @@ function check(output: unknown, parts: Part[]): Verdict<Item> {
 }
 
 async function parts(run: Run, day: string): Promise<Part[]> {
-  const episodes = (await dayEpisodes(run.deps.q, day)).filter(
-    (e) => e.model === CODE_MODEL && e.capture_ids.length > 0,
-  )
+  const episodes = (await dayEpisodes(run.deps.q, day)).filter((e) => e.model === CODE_MODEL)
   if (episodes.length === 0) return []
   const cards = await dayCards(run.deps.q, day)
   const shots = await shotsByIds(

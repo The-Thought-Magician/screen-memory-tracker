@@ -114,6 +114,14 @@ describe('titles', () => {
     expect(f.prompts).toHaveLength(0)
   })
 
+  it('titles an episode that has cards but no stored capture', async () => {
+    await seedDay(q, DAY, { episodes: 1 })
+    await q("UPDATE episodes SET capture_ids = '{}'")
+    const f = fake((p) => ok(good(p)))
+    await titles(await openRun(deps(q, f.claude), NOW), DAY)
+    expect((await rows())[0]?.model).toBe('claude-sonnet-5-5')
+  })
+
   it('trims captures to the token budget and says how many were left out', async () => {
     const [id] = await seedDay(q, DAY, { episodes: 1 })
     const many = Array.from({ length: 400 }, (_, i) =>

@@ -236,6 +236,30 @@ describe('unconfirmed view', () => {
     expect(await status('k-stale')).toBe('open')
   })
 
+  it('lets an owner done or dropped event win over the 14-day rule', async () => {
+    await seedPromise(q, 'k-owner-done', { created_ts: ago(20) })
+    await seedPromise(q, 'k-owner-dropped', { created_ts: ago(20) })
+    await upsertRows(q, 'commitment_events', [
+      {
+        id: 'e3',
+        commitment_id: 'k-owner-done',
+        ts: ago(15),
+        kind: 'done',
+        evidence_capture_id: null,
+        by: 'owner',
+      },
+      {
+        id: 'e4',
+        commitment_id: 'k-owner-dropped',
+        ts: ago(15),
+        kind: 'dropped',
+        evidence_capture_id: null,
+        by: 'owner',
+      },
+    ])
+    expect(await shown()).toEqual({ 'k-owner-done': 'done', 'k-owner-dropped': 'dropped' })
+  })
+
   it('counts the opened event, not only the creation time', async () => {
     await seedPromise(q, 'k-a', { created_ts: ago(20) })
     await upsertRows(q, 'commitment_events', [
