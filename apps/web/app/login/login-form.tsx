@@ -2,7 +2,6 @@
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { useState } from 'react'
-import styles from './login.module.css'
 
 async function post(path: string, body: object): Promise<Response> {
   return fetch(path, {
@@ -48,31 +47,39 @@ export function LoginForm() {
   }
 
   return (
-    <div className={styles.box}>
-      <button type="button" disabled={busy} onClick={() => run(signIn)}>
+    <div className="stack">
+      <button type="button" className="btn primary" disabled={busy} onClick={() => run(signIn)}>
         Sign in with passkey
       </button>
       <form
-        className={styles.register}
+        className="stack"
         onSubmit={(e) => {
           e.preventDefault()
           run(() => register(code))
         }}
       >
-        <label htmlFor="code">Setup code from the laptop</label>
-        <input
-          id="code"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          autoComplete="off"
-          maxLength={8}
-          required
-        />
-        <button type="submit" disabled={busy || code.trim().length !== 8}>
+        <div className="field">
+          <label htmlFor="code" className="group-title">
+            Setup code from the laptop
+          </label>
+          <input
+            id="code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            autoComplete="off"
+            maxLength={8}
+            required
+          />
+        </div>
+        <button type="submit" className="btn" disabled={busy || code.trim().length !== 8}>
           Register a passkey
         </button>
       </form>
-      {message && <p className={styles.error}>{message}</p>}
+      {message && (
+        <p className="error-text" role="alert">
+          {message}
+        </p>
+      )}
     </div>
   )
 }

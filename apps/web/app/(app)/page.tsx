@@ -4,8 +4,8 @@ import { db } from '../../server/clients.ts'
 import { clock, isDay, shiftDay } from '../../src/clock.ts'
 import { first, type SearchParams } from '../../src/params.ts'
 import { covers, loadDay, minutes, today } from '../../src/timeline.ts'
+import { EmptyState } from '../_ui/EmptyState.tsx'
 import { Thumb } from './thumb.tsx'
-import styles from './timeline.module.css'
 
 export default async function Timeline({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams
@@ -18,48 +18,62 @@ export default async function Timeline({ searchParams }: { searchParams: SearchP
 
   return (
     <>
-      <h1>{day}</h1>
-      <div className={styles.picker}>
-        <Link href={`/?day=${shiftDay(day, -1)}`}>Previous day</Link>
-        <form method="get" action="/">
-          <input type="date" name="day" defaultValue={day} required />
-          <button type="submit">Go</button>
+      <div className="date-row">
+        <Link className="btn" href={`/?day=${shiftDay(day, -1)}`} aria-label="Previous day">
+          ‹
+        </Link>
+        <form method="get" action="/" className="date-form">
+          <input type="date" name="day" defaultValue={day} aria-label="Day" required />
+          <button type="submit" className="btn">
+            Go
+          </button>
         </form>
-        <Link href={`/?day=${shiftDay(day, 1)}`}>Next day</Link>
+        <Link className="btn" href={`/?day=${shiftDay(day, 1)}`} aria-label="Next day">
+          ›
+        </Link>
       </div>
-      <p className={styles.range}>
-        {formatLocal(view.from, view.offset)} to {formatLocal(view.to, view.offset)}
-        {view.source === 'episodes' ? ' (episodes)' : ' (cards)'}
-      </p>
-      {view.items.length === 0 && <p className={styles.empty}>Nothing recorded for this day.</p>}
-      <ol className={styles.list}>
-        {view.items.map((item) => {
-          const span = `${clock(item.start, view.offset)} to ${clock(item.end, view.offset)} ${zone}`
-          if (item.kind === 'gap') {
-            return (
-              <li key={`gap-${item.start}`} className={styles.gap}>
-                {item.reason}: {span} ({minutes(item.start, item.end)} min)
-              </li>
-            )
-          }
-          const hit = item === target
-          return (
-            <li
-              key={item.id}
-              id={hit ? 'at' : undefined}
-              className={hit ? `${styles.card} ${styles.hit}` : styles.card}
-            >
-              <div className={styles.head}>
-                <h2>{item.title}</h2>
-                <span className={styles.category}>{item.category}</span>
-              </div>
-              <time className={styles.time}>{span}</time>
-              <p>{item.summary}</p>
-              {item.frame_id && <Thumb frameId={item.frame_id} />}
-            </li>
-          )
-        })}
-      </ol>
+      {view.items.length === 0 ? (
+        <EmptyState
+          why="Nothing recorded for this day."
+          next="Pick another day, or check that the laptop agent was running."
+        />
+      ) : (
+        <section className="group">
+          <h2 className="group-title">{view.source === 'episodes' ? 'Episodes' : 'Cards'}</h2>
+          <ol className="list">
+            {view.items.map((item) => {
+              const span = `${clock(item.start, view.offset)} to ${clock(item.end, view.offset)} ${zone}`
+              if (item.kind === 'gap') {
+                return (
+                  <li key={`gap-${item.start}`} className="gap-row">
+                    {item.reason}: {span} ({minutes(item.start, item.end)} min)
+                  </li>
+                )
+              }
+              return (
+                <li
+                  key={item.id}
+                  id={item === target ? 'at' : undefined}
+                  className={item === target ? 'hit' : undefined}
+                >
+                  <div className="list-pad">
+                    <div className="item-head">
+                      <h3 className="item-title">{item.title}</h3>
+                      <span className="item-category">{item.category}</span>
+                    </div>
+                    <time className="list-detail">{span}</time>
+                    <p className="item-summary">{item.summary}</p>
+                  </div>
+                  {item.frame_id && <Thumb frameId={item.frame_id} />}
+                </li>
+              )
+            })}
+          </ol>
+          <p className="group-note">
+            {formatLocal(view.from, view.offset)} to {formatLocal(view.to, view.offset)}
+          </p>
+        </section>
+      )}
     </>
   )
 }

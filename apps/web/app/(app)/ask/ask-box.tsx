@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { AnswerView } from '../../../src/questions.ts'
-import styles from './ask.module.css'
+import { WaitingBanner } from '../../_ui/WaitingBanner.tsx'
 
 const POLL_MS = 1500
 const GIVE_UP_MS = 120_000
@@ -12,7 +12,7 @@ type State =
   | { name: 'idle' }
   | { name: 'working' }
   | { name: 'done'; answer: AnswerView }
-  | { name: 'failed'; message: string }
+  | { name: 'failed'; message: string; offline?: true }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -41,7 +41,7 @@ async function ask(text: string, signal: AbortSignal): Promise<State> {
     body: JSON.stringify({ text }),
     signal,
   })
-  if (res.status === 503) return { name: 'failed', message: OFFLINE }
+  if (res.status === 503) return { name: 'failed', message: OFFLINE, offline: true }
   if (!res.ok) return { name: 'failed', message: 'Could not send the question.' }
   const body: { id: string } = await res.json()
   return poll(body.id, signal)
@@ -66,41 +66,74 @@ export function AskBox() {
   }
 
   return (
-    <div>
-      <form onSubmit={submit} className={styles.form}>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={3}
-          maxLength={2000}
-          placeholder="What did I do on Tuesday afternoon?"
-          required
-        />
-        <button type="submit" disabled={state.name === 'working' || text.trim() === ''}>
+    <>
+      <form onSubmit={submit} className="stack">
+        <div className="field">
+          <label htmlFor="question" className="group-title">
+            Question
+          </label>
+          <textarea
+            id="question"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={3}
+            maxLength={2000}
+            placeholder="What did I do on Tuesday afternoon?"
+            required
+          />
+        </div>
+        <button
+          type="submit"
+          className="btn primary"
+          disabled={state.name === 'working' || text.trim() === ''}
+        >
           {state.name === 'working' ? 'Waiting for the laptop...' : 'Ask'}
         </button>
       </form>
-      {state.name === 'failed' && <p className={styles.error}>{state.message}</p>}
+      {state.name === 'failed' &&
+        (state.offline ? (
+          <WaitingBanner text={state.message} />
+        ) : (
+          <p className="error-text" role="alert">
+            {state.message}
+          </p>
+        ))}
       {state.name === 'done' && (
-        <section className={styles.answer}>
-          <p className={styles.text}>{state.answer.text}</p>
+        <>
+          <section className="group">
+            <h2 className="group-title">Answer</h2>
+            <div className="list">
+              <p className="list-pad answer-text">{state.answer.text}</p>
+            </div>
+          </section>
           {state.answer.cited.length > 0 && (
-            <p className={styles.cited}>
-              Cited:{' '}
-              {state.answer.cited.map((c) =>
-                c.day ? (
-                  <a
-                    key={c.id}
-                    href={`/?day=${c.day}&at=${encodeURIComponent(c.ts)}#at`}
-                  >{`${c.kind} ${c.id}`}</a>
-                ) : (
-                  <span key={c.id}>{`${c.kind} ${c.id}`}</span>
-                ),
-              )}
-            </p>
+            <section className="group">
+              <h2 className="group-title">Cited</h2>
+              <ul className="list">
+                {state.answer.cited.map((c) => (
+                  <li key={c.id}>
+                    {c.day ? (
+                      <a
+                        className="list-row"
+                        href={`/?day=${c.day}&at=${encodeURIComponent(c.ts)}#at`}
+                      >
+                        <span className="list-label">{`${c.kind} ${c.id}`}</span>
+                        <span className="list-chevron" aria-hidden="true">
+                          ›
+                        </span>
+                      </a>
+                    ) : (
+                      <span className="list-row">
+                        <span className="list-label">{`${c.kind} ${c.id}`}</span>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
-        </section>
+        </>
       )}
-    </div>
+    </>
   )
 }

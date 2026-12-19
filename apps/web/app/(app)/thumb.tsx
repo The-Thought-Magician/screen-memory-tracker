@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
-import styles from './thumb.module.css'
+import { useRef, useState } from 'react'
+import { BottomSheet } from '../_ui/BottomSheet.tsx'
+import { EmptyState } from '../_ui/EmptyState.tsx'
 
 const POLL_MS = 1000
 const WAIT_MS = 15_000
-const OFFLINE = 'Laptop offline: no screenshot'
 
 type Phase =
   { name: 'idle' } | { name: 'waiting' } | { name: 'shown'; src: string } | { name: 'offline' }
@@ -30,21 +30,43 @@ async function fetchThumb(frameId: string): Promise<string | null> {
 
 export function Thumb({ frameId }: { frameId: string }) {
   const [phase, setPhase] = useState<Phase>({ name: 'idle' })
+  const run = useRef(0)
 
   async function show() {
+    const mine = ++run.current
     setPhase({ name: 'waiting' })
     const src = await fetchThumb(frameId).catch(() => null)
-    setPhase(src ? { name: 'shown', src } : { name: 'offline' })
+    if (mine === run.current) setPhase(src ? { name: 'shown', src } : { name: 'offline' })
   }
 
-  if (phase.name === 'shown') {
-    // biome-ignore lint/performance/noImgElement: a data: URL has nothing for next/image to optimise
-    return <img className={styles.img} src={phase.src} alt="Screenshot of the first frame" />
+  function close() {
+    run.current++
+    setPhase({ name: 'idle' })
   }
-  if (phase.name === 'offline') return <p className={styles.note}>{OFFLINE}</p>
+
   return (
-    <button type="button" onClick={show} disabled={phase.name === 'waiting'}>
-      {phase.name === 'waiting' ? 'Asking the laptop...' : 'Show screenshot'}
-    </button>
+    <>
+      <button type="button" className="list-row action" onClick={show}>
+        Show screenshot
+      </button>
+      {phase.name !== 'idle' && (
+        <BottomSheet title="Screenshot" onClose={close}>
+          {phase.name === 'waiting' && <p role="status">Asking the laptop...</p>}
+          {phase.name === 'shown' && (
+            // biome-ignore lint/performance/noImgElement: a data: URL has nothing for next/image to optimise
+            <img className="sheet-img" src={phase.src} alt="Screenshot of the first frame" />
+          )}
+          {phase.name === 'offline' && (
+            <EmptyState
+              why="Laptop offline: no screenshot"
+              next="Try again when the laptop is awake."
+            />
+          )}
+          <button type="button" className="btn" onClick={close}>
+            Close
+          </button>
+        </BottomSheet>
+      )}
+    </>
   )
 }
