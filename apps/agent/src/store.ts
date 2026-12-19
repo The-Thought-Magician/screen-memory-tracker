@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Frame } from '@smt/db'
 
@@ -60,6 +62,7 @@ create table if not exists kv (key text primary key, value text not null);
 type FrameRow = Omit<Frame, 'focused'> & { focused: number }
 
 export function openStore(path: string, now: () => Date = () => new Date()): Store {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   const db = new DatabaseSync(path)
   db.exec('pragma journal_mode = wal')
   db.exec('pragma synchronous = normal')
