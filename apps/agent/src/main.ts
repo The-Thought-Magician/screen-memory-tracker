@@ -4,10 +4,11 @@ import { mkdirSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { neonQuery } from '@smt/db'
+import { neonQuery, type Query, upsertRows } from '@smt/db'
 import { rebuildRecent } from '@smt/memory'
 import sharp from 'sharp'
 import { analyseBatch, capFromEnv } from './analyse.ts'
+import { answerQuestion, memoryServer, capFromEnv as questionCap } from './answer.ts'
 import { backfillDue, pendingWindows } from './backfill.ts'
 import { planBatches } from './batch.ts'
 import { createChange } from './change.ts'
@@ -18,6 +19,7 @@ import { flush } from './flush.ts'
 import { createInstaller } from './install.ts'
 import { createLock, type Lock } from './lock.ts'
 import { isPaused } from './pause.ts'
+import { type Relay, startRelay } from './relay.ts'
 import { prune } from './shots.ts'
 import { openStore } from './store.ts'
 import { runTick, startCoverage, stopCoverage, type TickDeps } from './tick.ts'
@@ -87,6 +89,10 @@ const sharedDeps = {
   dailyCap: capFromEnv(env),
 }
 const query = env.DATABASE_URL ? neonQuery(env.DATABASE_URL) : undefined
+const relay: Relay | undefined =
+  query && env.REDIS_URL && env.READER_DATABASE_URL
+    ? openRelay(query, env.REDIS_URL, env.READER_DATABASE_URL)
+    : undefined
 let lastBackfill: number | undefined
 let timer: NodeJS.Timeout | undefined
 let stopping = false
@@ -150,10 +156,35 @@ function schedule(): void {
   )
 }
 
+function openRelay(owner: Query, url: string, readerUrl: string): Relay {
+  const answerDeps = {
+    spawn: spawnProcess,
+    cwd: join(dataDir, 'claude-answer'),
+    env,
+    reader: neonQuery(readerUrl),
+    store: deps.store,
+    server: memoryServer(),
+    now: () => new Date(),
+    newId: randomUUID,
+    dailyCap: questionCap(env),
+  }
+  return startRelay({
+    url,
+    dataDir,
+    frame: (id) => deps.store.frame(id),
+    answer: (q, signal) => answerQuestion(answerDeps, q, signal),
+    save: async (row) => {
+      await upsertRows(owner, 'answers', [row])
+    },
+    log: (line) => console.error(line),
+  })
+}
+
 async function stop(): Promise<void> {
   if (stopping) return
   stopping = true
   clearTimeout(timer)
+  await relay?.stop()
   stopCoverage(deps, new Date())
   await sending.run(send)
   deps.desk.close()
@@ -165,6 +196,7 @@ process.on('SIGTERM', () => void stop())
 process.on('SIGINT', () => void stop())
 startCoverage(deps, new Date())
 if (!query) console.error('DATABASE_URL is not set: capturing and queueing only')
+if (!relay) console.error('REDIS_URL or READER_DATABASE_URL is not set: no answers or thumbnails')
 await tick()
 schedule()
 every(ANALYSE_MS, analysis, analyse)
