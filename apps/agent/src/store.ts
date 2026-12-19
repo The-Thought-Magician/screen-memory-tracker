@@ -24,6 +24,7 @@ export type Store = {
   latest<T>(table: string): T | undefined
   addFrame(frame: Frame): void
   framesBetween(from: string, to: string): Frame[]
+  frame(id: string): Frame | undefined
   logged<T extends { id: string }>(
     table: Logged,
     field: 'ts' | 'end_ts',
@@ -124,6 +125,10 @@ export function openStore(path: string, now: () => Date = () => new Date()): Sto
         .prepare('select * from frames where ts >= ? and ts < ? order by ts, monitor')
         .all(from, to) as FrameRow[]
       return rows.map((r) => ({ ...r, focused: r.focused === 1 }))
+    },
+    frame(id) {
+      const row = db.prepare('select * from frames where id = ?').get(id) as FrameRow | undefined
+      return row ? { ...row, focused: row.focused === 1 } : undefined
     },
     logged<T extends { id: string }>(
       table: Logged,

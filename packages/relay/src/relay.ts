@@ -7,6 +7,8 @@ export type Store = {
   get(key: string): Promise<string | null>
 }
 
+export type Link = Store & { disconnect(): void }
+
 export type Question = { kind: 'question'; id: string; text: string; asked_at: string }
 export type ThumbRequest = { kind: 'thumb'; frame_id: string }
 export type Job = Question | ThumbRequest
@@ -31,7 +33,7 @@ const THUMB_TTL_SEC = 120
 const answerKey = (id: string) => `smt:a:${id}`
 const thumbKey = (frameId: string) => `smt:t:${frameId}`
 
-export function openStore(url: string): Store {
+export function openStore(url: string): Link {
   return new Redis(url, { maxRetriesPerRequest: 2 })
 }
 

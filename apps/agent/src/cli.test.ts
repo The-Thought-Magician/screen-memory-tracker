@@ -3,7 +3,10 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Query } from '@smt/db'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { memoryDb } from '../test/pg.ts'
+import { streamOutput } from '../test/stream.ts'
 import { QUOTA_KEY } from './analyse.ts'
+import type { Spawn } from './claude.ts'
 import { type Cli, runCli } from './cli.ts'
 import { openStore } from './store.ts'
 import { LAST } from './tick.ts'
@@ -15,7 +18,7 @@ let out: string[] = []
 let err: string[] = []
 let queries: string[] = []
 
-function cli(env: NodeJS.ProcessEnv = {}, connect?: Query): Cli {
+function cli(env: NodeJS.ProcessEnv = {}, connect?: Query, spawn?: Spawn): Cli {
   const q: Query = async (text) => {
     queries.push(text)
     return []
@@ -26,6 +29,7 @@ function cli(env: NodeJS.ProcessEnv = {}, connect?: Query): Cli {
     out: (line) => out.push(line),
     err: (line) => err.push(line),
     connect: () => connect ?? q,
+    spawn: spawn ?? (async () => ({ stdout: '', stderr: '', code: 0, timedOut: false })),
   }
 }
 
@@ -198,5 +202,74 @@ describe('smt setup-code', () => {
   it('needs DATABASE_URL', async () => {
     expect(await runCli(['setup-code'], cli())).toBe(1)
     expect(err).toEqual(['DATABASE_URL is not set'])
+  })
+})
+
+describe('smt ask', () => {
+  const ask = ['ask', 'What error did I see in the stripe webhook handler last Thursday?']
+  const reply = {
+    text: 'ERR_CONNECTION_RESET at 10:35 IST.',
+    cited: [{ id: 'f1', kind: 'capture' }],
+    plan: { type: 'exact-string', time_spec: '2026-12-17/2026-12-17' },
+    coverage_note: '',
+  }
+
+  it('needs a question and a reader url', async () => {
+    expect(await runCli(['ask'], cli())).toBe(2)
+    expect(await runCli(ask, cli())).toBe(1)
+    expect(err.at(-1)).toBe('READER_DATABASE_URL is not set')
+  })
+
+  it('prints the answer, the verified citations and the run numbers', async () => {
+    const db = await memoryDb()
+    const argv: string[][] = []
+    const spawn: Spawn = async (_file, args) => {
+      argv.push(args)
+      const steps = [
+        { name: 'search', input: {}, output: '{"id":"f1","ts_ist":"Thu 2026-12-17 10:35 IST"}' },
+      ]
+      return {
+        stdout: streamOutput({ steps, output: reply }),
+        stderr: '',
+        code: 0,
+        timedOut: false,
+      }
+    }
+    const code = await runCli(ask, cli({ READER_DATABASE_URL: 'postgres://reader' }, db.q, spawn))
+    await db.close()
+    expect(code).toBe(0)
+    expect(out[0]).toBe('ERR_CONNECTION_RESET at 10:35 IST.')
+    expect(out[1]).toBe('  cited capture f1 Thu 2026-12-17 10:35 IST')
+    expect(out[2]).toMatch(/^\d+ ms, 1000 tokens in, 200 out, tools: search$/)
+    expect(argv[0]).toContain('--mcp-config')
+  })
+
+  it('runs the baseline without tools when asked', async () => {
+    const db = await memoryDb()
+    const argv: string[][] = []
+    const spawn: Spawn = async (_file, args) => {
+      argv.push(args)
+      const output = { text: 'Found it.', cited: [{ id: 'f1', kind: 'capture' }] }
+      return { stdout: streamOutput({ output }), stderr: '', code: 0, timedOut: false }
+    }
+    const code = await runCli(
+      ['ask', '--baseline', ...ask.slice(1)],
+      cli({ READER_DATABASE_URL: 'x' }, db.q, spawn),
+    )
+    await db.close()
+    expect(code).toBe(0)
+    expect(out[0]).toBe('Found it.')
+    expect(out[1]).toMatch(/^ {2}cited capture f1/)
+    expect(argv[0]).not.toContain('--mcp-config')
+    expect(argv[0]).toContain('--tools')
+  })
+
+  it('prints the reason and exits 1 when the answer fails', async () => {
+    const db = await memoryDb()
+    const spawn: Spawn = async () => ({ stdout: '', stderr: '', code: null, timedOut: true })
+    const code = await runCli(ask, cli({ READER_DATABASE_URL: 'x' }, db.q, spawn))
+    await db.close()
+    expect(code).toBe(1)
+    expect(err[0]).toMatch(/too long/)
   })
 })

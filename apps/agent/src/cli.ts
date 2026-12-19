@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -6,20 +7,25 @@ import {
   type CallLedger,
   createSetupCode,
   dayBounds,
+  formatLocal,
   logicalDay,
   migrate,
   neonQuery,
   type Query,
 } from '@smt/db'
 import { QUOTA_KEY } from './analyse.ts'
+import { answerQuestion, capFromEnv, memoryServer, type Outcome } from './answer.ts'
+import { askBaseline } from './baseline.ts'
+import { createClaude, type Spawn, spawnProcess } from './claude.ts'
 import { dataDirOf, withEnvFile } from './env.ts'
 import { flush } from './flush.ts'
+import { IST_MIN } from './mcp/timespec.ts'
 import { isPaused, pauseFor, resume } from './pause.ts'
 import { openStore } from './store.ts'
 import { LAST } from './tick.ts'
 
-const IST_MIN = 330
-const USAGE = 'usage: smt pause [minutes] | resume | status | flush | migrate | setup-code'
+const USAGE =
+  'usage: smt pause [minutes] | resume | status | flush | migrate | setup-code | ask [--baseline] "question"'
 
 export type Cli = {
   env: NodeJS.ProcessEnv
@@ -27,6 +33,7 @@ export type Cli = {
   out(line: string): void
   err(line: string): void
   connect(url: string): Query
+  spawn: Spawn
 }
 
 function status(cli: Cli): void {
@@ -102,6 +109,62 @@ async function setupCode(cli: Cli): Promise<number> {
   return 0
 }
 
+function show(cli: Cli, outcome: Outcome): number {
+  if (!outcome.ok) {
+    cli.err(outcome.message)
+    return 1
+  }
+  cli.out(outcome.text)
+  for (const c of outcome.cited) {
+    cli.out(`  cited ${c.kind} ${c.id} ${formatLocal(c.ts, IST_MIN)}`)
+  }
+  const { row } = outcome
+  const tools = row.tool_calls.map((t) => String(t.name)).join(', ')
+  cli.out(
+    `${row.latency_ms} ms, ${row.input_tokens} tokens in, ${row.output_tokens} out${tools ? `, tools: ${tools}` : ''}`,
+  )
+  return 0
+}
+
+async function ask(cli: Cli, args: string[]): Promise<number> {
+  const baseline = args.includes('--baseline')
+  const text = args
+    .filter((a) => a !== '--baseline')
+    .join(' ')
+    .trim()
+  const url = cli.env.READER_DATABASE_URL
+  if (text === '') {
+    cli.err(USAGE)
+    return 2
+  }
+  if (!url) {
+    cli.err('READER_DATABASE_URL is not set')
+    return 1
+  }
+  const dataDir = dataDirOf(cli.env)
+  const store = openStore(join(dataDir, 'agent.db'))
+  const now = cli.now()
+  const q = { id: randomUUID(), text, asked_at: now.toISOString() }
+  const books = { store, now: cli.now, newId: randomUUID, reader: cli.connect(url) }
+  try {
+    if (baseline) {
+      const claude = createClaude({ spawn: cli.spawn, cwd: join(dataDir, 'claude'), env: cli.env })
+      return show(cli, await askBaseline({ ...books, claude }, q))
+    }
+    const deps = {
+      ...books,
+      spawn: cli.spawn,
+      cwd: join(dataDir, 'claude'),
+      env: cli.env,
+      server: memoryServer(),
+      dailyCap: capFromEnv(cli.env),
+    }
+    return show(cli, await answerQuestion(deps, q))
+  } finally {
+    store.close()
+  }
+}
+
 export async function runCli(args: string[], cli: Cli): Promise<number> {
   const [command, arg] = args
   try {
@@ -121,6 +184,8 @@ export async function runCli(args: string[], cli: Cli): Promise<number> {
         return await migrateDb(cli)
       case 'setup-code':
         return await setupCode(cli)
+      case 'ask':
+        return await ask(cli, args.slice(1))
       default:
         cli.err(USAGE)
         return 2
@@ -138,6 +203,7 @@ if (import.meta.main) {
     out: (line) => console.log(line),
     err: (line) => console.error(line),
     connect: neonQuery,
+    spawn: spawnProcess,
   })
   process.exit(code)
 }

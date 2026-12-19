@@ -18,7 +18,13 @@ export type Ran = { stdout: string; stderr: string; code: number | null; timedOu
 export type Spawn = (
   file: string,
   args: string[],
-  opts: { cwd: string; env: NodeJS.ProcessEnv; input: string; timeoutMs: number },
+  opts: {
+    cwd: string
+    env: NodeJS.ProcessEnv
+    input: string
+    timeoutMs: number
+    signal?: AbortSignal
+  },
 ) => Promise<Ran>
 
 export type ClaudeResult =
@@ -170,6 +176,7 @@ export const spawnProcess: Spawn = (file, args, opts) =>
       timedOut = true
       if (pid !== undefined) process.kill(pid, 'SIGKILL')
     }, opts.timeoutMs)
+    opts.signal?.addEventListener('abort', () => child.kill('SIGKILL'))
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk
     })

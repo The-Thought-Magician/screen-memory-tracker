@@ -3,6 +3,7 @@ export type {
   AnswerStatus,
   Cited,
   Job,
+  Link,
   Question,
   Store,
   ThumbRequest,

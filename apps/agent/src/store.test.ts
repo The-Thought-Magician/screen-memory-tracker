@@ -135,3 +135,11 @@ describe('outbox upkeep', () => {
     expect(store.takeUnsent(10)).toHaveLength(1)
   })
 })
+
+describe('frame lookup', () => {
+  it('finds a frame by id and returns nothing for an unknown id', () => {
+    store.addFrame(frame('f1', '2026-12-19T09:00:00Z', 2))
+    expect(store.frame('f1')).toEqual(frame('f1', '2026-12-19T09:00:00Z', 2))
+    expect(store.frame('nope')).toBeUndefined()
+  })
+})

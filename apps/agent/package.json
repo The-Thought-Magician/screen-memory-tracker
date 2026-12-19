@@ -7,11 +7,18 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "sharp": "^0.34.5",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@neondatabase/serverless": "1.2.2",
     "@smt/db": "workspace:*",
-    "@smt/memory": "workspace:*"
+    "@smt/relay": "workspace:*",
+    "sharp": "^0.34.5",
+    "@smt/memory": "workspace:*",
+    "zod": "4.6.7"
   },
   "bin": {
     "smt": "./src/cli.ts"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
   }
 }
