@@ -109,3 +109,143 @@ export type CallLedger = {
   duration_ms: number
   error: string | null
 }
+
+type Provenance = {
+  source_ids: string[]
+  prompt_version: string
+  model: string
+  built_at: string
+}
+
+export type Episode = Provenance & {
+  id: string
+  start_ts: string
+  end_ts: string
+  active_min: number
+  wall_min: number
+  key: string
+  kind: string
+  capture_ids: string[]
+  interruptions: number
+  project_id: string | null
+  title: string
+  summary: string
+  retrieval_text: string
+}
+
+export type Day = Provenance & {
+  id: string
+  metrics: Record<string, unknown>
+  digest: string | null
+  open_loops: string[]
+}
+
+export type Week = Provenance & {
+  id: string
+  start_day: string
+  metrics: Record<string, unknown>
+  deltas: Record<string, unknown>
+  digest: string | null
+}
+
+export type Project = Provenance & {
+  id: string
+  name: string
+  aliases: string[]
+  repo_paths: string[]
+  ticket_prefixes: string[]
+  url_hosts: string[]
+  summary: string | null
+}
+
+export type ProjectRule = {
+  id: string
+  project_id: string
+  kind: 'repo' | 'ticket' | 'url_host' | 'app' | 'title'
+  pattern: string
+  created_at: string
+}
+
+export type EntityType = 'person' | 'document' | 'repo' | 'ticket' | 'url' | 'meeting'
+
+export type Entity = Provenance & {
+  id: string
+  type: EntityType
+  name: string
+  first_seen: string
+  last_seen: string
+}
+
+export type EntityAlias = {
+  id: string
+  entity_id: string
+  alias: string
+  source: 'code' | 'owner' | 'model'
+  valid_from: string
+}
+
+export type Mention = Provenance & {
+  id: string
+  entity_id: string
+  capture_id: string
+  episode_id: string | null
+  role: string
+  ts: string
+}
+
+export type CommitmentStatus = 'open' | 'done' | 'superseded' | 'dropped' | 'snoozed'
+
+export type Commitment = Provenance & {
+  id: string
+  text: string
+  direction: 'i_owe' | 'owed_to_me'
+  counterparty: string | null
+  due_text: string | null
+  due_ts: string | null
+  quote: string
+  capture_id: string
+  status: CommitmentStatus
+  created_ts: string
+}
+
+export type CommitmentEvent = {
+  id: string
+  commitment_id: string
+  ts: string
+  kind: 'opened' | 'done' | 'superseded' | 'dropped' | 'snoozed'
+  evidence_capture_id: string | null
+  by: 'rule' | 'model' | 'owner'
+}
+
+export type Fact = Provenance & {
+  id: string
+  kind: 'decision' | 'preference' | 'account' | 'deadline'
+  text: string
+  quote: string
+  capture_id: string
+  valid_from: string
+  valid_to: string | null
+}
+
+export type Question = {
+  id: string
+  asked_at: string
+  text: string
+  as_of: string | null
+}
+
+export type Answer = {
+  id: string
+  question_id: string
+  answered_at: string
+  text: string
+  plan: Record<string, unknown>
+  tool_calls: Record<string, unknown>[]
+  cited_ids: string[]
+  input_tokens: number
+  output_tokens: number
+  latency_ms: number
+  rating: number | null
+  model: string
+  prompt_version: string
+}
