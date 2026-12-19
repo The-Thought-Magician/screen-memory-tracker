@@ -25,6 +25,7 @@ const TABLES = [
   'questions',
   'answers',
   'call_ledger',
+  'project_proposals',
   'owner_credentials',
   'setup_codes',
 ]
@@ -39,10 +40,10 @@ afterAll(() => close())
 
 describe('migrate', () => {
   it('applies each file once and records it', async () => {
-    expect(await migrate(q)).toEqual(['001_init.sql', '002_reader.sql'])
+    expect(await migrate(q)).toEqual(['001_init.sql', '002_reader.sql', '003_nightly.sql'])
     expect(await migrate(q)).toEqual([])
     const rows = await q('SELECT name FROM schema_migrations ORDER BY name')
-    expect(rows.map((r) => r.name)).toEqual(['001_init.sql', '002_reader.sql'])
+    expect(rows.map((r) => r.name)).toEqual(['001_init.sql', '002_reader.sql', '003_nightly.sql'])
   })
 
   it('creates every table', async () => {
@@ -155,6 +156,8 @@ describe('reader role', () => {
     await q('SET ROLE smt_reader')
     try {
       expect(await q('SELECT count(*)::int AS n FROM captures')).toEqual([{ n: 1 }])
+      expect(await q('SELECT count(*)::int AS n FROM project_proposals')).toEqual([{ n: 0 }])
+      expect(await q('SELECT count(*)::int AS n FROM commitments_view')).toEqual([{ n: 0 }])
       await expect(q('SELECT * FROM setup_codes')).rejects.toThrow(/permission denied/)
       await expect(q('SELECT * FROM owner_credentials')).rejects.toThrow(/permission denied/)
       await expect(q(`DELETE FROM ticks`)).rejects.toThrow(/permission denied/)
