@@ -1,0 +1,12 @@
+{
+  "name": "@smt/relay",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "ioredis": "6.2.0"
+  }
+}
