@@ -238,6 +238,16 @@ importers:
         specifier: 0.6.3
         version: 0.6.3
 
+  packages/memory:
+    dependencies:
+      '@smt/db':
+        specifier: workspace:*
+        version: link:../db
+    devDependencies:
+      '@electric-sql/pglite':
+        specifier: 0.6.3
+        version: 0.6.3
+
   packages/relay:
     dependencies:
       ioredis:
