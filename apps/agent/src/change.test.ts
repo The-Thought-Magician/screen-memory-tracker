@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
-import { createChange, meanDiff } from './change.ts'
+import { changedShare, createChange } from './change.ts'
 
 const jpeg = (width: number, height: number, background: string, band = 0) =>
   sharp({ create: { width, height, channels: 3, background } })
@@ -33,23 +33,23 @@ describe('change detection', () => {
     expect(await change.changed(1, frame)).toBe(false)
   })
 
-  it('ignores a change under 5% of the screen', async () => {
+  it('ignores a change under 1% of the screen', async () => {
     const change = createChange()
     await change.changed(1, await jpeg(800, 450, '#ffffff'))
-    expect(await change.changed(1, await jpeg(800, 450, '#ffffff', 10))).toBe(false)
+    expect(await change.changed(1, await jpeg(800, 450, '#ffffff', 1))).toBe(false)
   })
 
-  it('reports a change over 5% of the screen', async () => {
+  it('reports an edited line of text, about 2% of the screen', async () => {
     const change = createChange()
     await change.changed(1, await jpeg(800, 450, '#ffffff'))
-    expect(await change.changed(1, await jpeg(800, 450, '#ffffff', 90))).toBe(true)
+    expect(await change.changed(1, await jpeg(800, 450, '#ffffff', 10))).toBe(true)
   })
 
   it('compares against the last changed frame, so slow drift adds up', async () => {
     const change = createChange()
     await change.changed(1, await jpeg(800, 450, '#ffffff'))
-    expect(await change.changed(1, await jpeg(800, 450, '#ffffff', 15))).toBe(false)
-    expect(await change.changed(1, await jpeg(800, 450, '#ffffff', 30))).toBe(true)
+    expect(await change.changed(1, await jpeg(800, 450, '#ffffff', 2))).toBe(false)
+    expect(await change.changed(1, await jpeg(800, 450, '#ffffff', 3))).toBe(true)
   })
 
   it('keeps one thumbnail per monitor', async () => {
@@ -65,7 +65,7 @@ describe('change detection', () => {
     expect(await change.changed(1, await jpeg(800, 600, '#ffffff'))).toBe(true)
   })
 
-  it('measures the mean absolute difference as a fraction of 255', () => {
-    expect(meanDiff(Buffer.from([0, 0, 0, 0]), Buffer.from([255, 255, 0, 0]))).toBe(0.5)
+  it('counts only pixels that moved more than 24 grey levels', () => {
+    expect(changedShare(Buffer.from([0, 0, 0, 0]), Buffer.from([255, 20, 25, 0]))).toBe(0.5)
   })
 })

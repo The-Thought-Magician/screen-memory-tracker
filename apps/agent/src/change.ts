@@ -1,7 +1,8 @@
 import sharp from 'sharp'
 
 const WIDTH = 320
-const THRESHOLD = 0.05
+const THRESHOLD = 0.01
+const LEVEL = 24
 
 type Thumb = { width: number; height: number; pixels: Buffer }
 
@@ -19,10 +20,11 @@ async function thumb(image: Buffer): Promise<Thumb> {
   return { width: info.width, height: info.height, pixels: data }
 }
 
-export function meanDiff(a: Buffer, b: Buffer): number {
-  let sum = 0
-  for (let i = 0; i < a.length; i++) sum += Math.abs((a[i] ?? 0) - (b[i] ?? 0))
-  return sum / a.length / 255
+// Share of pixels that moved more than LEVEL grey levels; a mean over the whole screen hides an edited line.
+export function changedShare(a: Buffer, b: Buffer): number {
+  let n = 0
+  for (let i = 0; i < a.length; i++) if (Math.abs((a[i] ?? 0) - (b[i] ?? 0)) > LEVEL) n++
+  return n / a.length
 }
 
 export function createChange(): Change {
@@ -35,7 +37,7 @@ export function createChange(): Change {
         before !== undefined &&
         before.width === next.width &&
         before.height === next.height &&
-        meanDiff(before.pixels, next.pixels) < THRESHOLD
+        changedShare(before.pixels, next.pixels) < THRESHOLD
       if (!same) last.set(monitor, next)
       return !same
     },
