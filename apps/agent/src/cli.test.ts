@@ -169,7 +169,12 @@ describe('smt migrate', () => {
   it('says when nothing is left to apply', async () => {
     const done: Query = async (text) =>
       text.startsWith('SELECT name')
-        ? [{ name: '001_init.sql' }, { name: '002_reader.sql' }, { name: '003_nightly.sql' }, { name: '004_eval.sql' }]
+        ? [
+            { name: '001_init.sql' },
+            { name: '002_reader.sql' },
+            { name: '003_nightly.sql' },
+            { name: '004_eval.sql' },
+          ]
         : []
     await runCli(['migrate'], cli({ DATABASE_URL: 'postgres://x' }, done))
     expect(out).toEqual(['nothing to apply'])

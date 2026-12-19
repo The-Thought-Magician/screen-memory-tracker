@@ -60,6 +60,18 @@ describe('promises', () => {
     expect((await listOpen(q)).map((p) => p.id)).toEqual(['p1', 'p4'])
   })
 
+  it('marks a promise with no sign of life for 14 days as unconfirmed', async () => {
+    await q(
+      `INSERT INTO commitments (id, text, direction, quote, capture_id, status, created_ts,
+         prompt_version, model, built_at)
+       VALUES ('fresh', 'Fresh one', 'i_owe', 'q', 'cap', 'open', now(), 'v1', 'm', now()),
+              ('stale', 'Stale one', 'i_owe', 'q', 'cap', 'open', '2020-01-01', 'v1', 'm', now())`,
+    )
+    const open = await listOpen(q)
+    expect(open.find((p) => p.id === 'fresh')?.unconfirmed).toBe(false)
+    expect(open.find((p) => p.id === 'stale')?.unconfirmed).toBe(true)
+  })
+
   it('refuses an owner event for an unknown promise', async () => {
     expect(await closePromise(q, 'nope', 'done', 'ev-x', new Date())).toBe(false)
     expect(await q("SELECT 1 FROM commitment_events WHERE id = 'ev-x'")).toEqual([])

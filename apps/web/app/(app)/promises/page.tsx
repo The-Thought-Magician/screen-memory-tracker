@@ -16,6 +16,9 @@ export default async function Promises() {
           <li key={p.id}>
             <div className="list-pad">
               <p className="item-title">{p.text}</p>
+              {p.unconfirmed && (
+                <p className="list-detail">Unconfirmed: no sign of it for 14 days.</p>
+              )}
               <p className="list-detail">
                 {p.direction === 'i_owe' ? 'I owe' : 'Owed to me'}
                 {p.counterparty ? `: ${p.counterparty}` : ''}

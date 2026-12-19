@@ -10,23 +10,20 @@ export type OpenPromise = {
   quote: string
   created: string
   latest: { kind: string; by: string; ts: string } | null
+  unconfirmed: boolean
 }
 
 export type OwnerKind = 'done' | 'dropped'
 
 const OPEN_SQL = `
 SELECT c.id, c.text, c.direction, c.counterparty, c.due_text, c.quote, c.created_ts,
-  e.kind AS latest_kind, e.by AS latest_by, e.ts AS latest_ts
-FROM commitments c
+  c.shown_status, e.kind AS latest_kind, e.by AS latest_by, e.ts AS latest_ts
+FROM commitments_view c
 LEFT JOIN LATERAL (
   SELECT kind, by, ts FROM commitment_events
   WHERE commitment_id = c.id ORDER BY ts DESC LIMIT 1
 ) e ON true
-WHERE c.status = 'open'
-  AND NOT EXISTS (
-    SELECT 1 FROM commitment_events o
-    WHERE o.commitment_id = c.id AND o.by = 'owner' AND o.kind IN ('done', 'dropped')
-  )
+WHERE c.shown_status IN ('open', 'unconfirmed')
 ORDER BY c.due_ts NULLS LAST, c.created_ts`
 
 export async function listOpen(q: Query): Promise<OpenPromise[]> {
@@ -39,6 +36,7 @@ export async function listOpen(q: Query): Promise<OpenPromise[]> {
     due_text: r.due_text === null ? null : String(r.due_text),
     quote: String(r.quote),
     created: iso(r.created_ts),
+    unconfirmed: r.shown_status === 'unconfirmed',
     latest:
       r.latest_kind === null
         ? null

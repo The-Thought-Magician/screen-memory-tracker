@@ -43,10 +43,20 @@ afterAll(() => close())
 
 describe('migrate', () => {
   it('applies each file once and records it', async () => {
-    expect(await migrate(q)).toEqual(['001_init.sql', '002_reader.sql', '003_nightly.sql', '004_eval.sql'])
+    expect(await migrate(q)).toEqual([
+      '001_init.sql',
+      '002_reader.sql',
+      '003_nightly.sql',
+      '004_eval.sql',
+    ])
     expect(await migrate(q)).toEqual([])
     const rows = await q('SELECT name FROM schema_migrations ORDER BY name')
-    expect(rows.map((r) => r.name)).toEqual(['001_init.sql', '002_reader.sql', '003_nightly.sql', '004_eval.sql'])
+    expect(rows.map((r) => r.name)).toEqual([
+      '001_init.sql',
+      '002_reader.sql',
+      '003_nightly.sql',
+      '004_eval.sql',
+    ])
   })
 
   it('creates every table', async () => {
