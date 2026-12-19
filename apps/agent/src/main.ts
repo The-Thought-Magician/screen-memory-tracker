@@ -5,6 +5,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { neonQuery } from '@smt/db'
+import { rebuildRecent } from '@smt/memory'
 import sharp from 'sharp'
 import { analyseBatch, capFromEnv } from './analyse.ts'
 import { backfillDue, pendingWindows } from './backfill.ts'
@@ -126,6 +127,8 @@ async function send(): Promise<void> {
   const result = await flush(deps.store, query)
   if (result.error) console.error(`flush stopped: ${result.error}`)
   else if (result.sent > 0) console.error(`flush sent ${result.sent} rows`)
+  if (result.error || result.sent === 0) return
+  await rebuildRecent(query, new Date())
 }
 
 async function clean(): Promise<void> {

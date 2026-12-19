@@ -8,7 +8,8 @@
   },
   "dependencies": {
     "sharp": "^0.34.5",
-    "@smt/db": "workspace:*"
+    "@smt/db": "workspace:*",
+    "@smt/memory": "workspace:*"
   },
   "bin": {
     "smt": "./src/cli.ts"

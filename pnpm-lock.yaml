@@ -187,6 +187,9 @@ importers:
       '@smt/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@smt/memory':
+        specifier: workspace:*
+        version: link:../../packages/memory
       sharp:
         specifier: ^0.34.5
         version: 0.34.5
