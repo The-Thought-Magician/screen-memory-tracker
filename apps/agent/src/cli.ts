@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   type Batch,
   type CallLedger,
+  createSetupCode,
   dayBounds,
   logicalDay,
   migrate,
@@ -18,7 +19,7 @@ import { openStore } from './store.ts'
 import { LAST } from './tick.ts'
 
 const IST_MIN = 330
-const USAGE = 'usage: smt pause [minutes] | resume | status | flush | migrate'
+const USAGE = 'usage: smt pause [minutes] | resume | status | flush | migrate | setup-code'
 
 export type Cli = {
   env: NodeJS.ProcessEnv
@@ -91,6 +92,16 @@ async function migrateDb(cli: Cli): Promise<number> {
   return 0
 }
 
+async function setupCode(cli: Cli): Promise<number> {
+  const url = cli.env.DATABASE_URL
+  if (!url) {
+    cli.err('DATABASE_URL is not set')
+    return 1
+  }
+  cli.out(`setup code: ${await createSetupCode(cli.connect(url))} (valid 15 minutes, one use)`)
+  return 0
+}
+
 export async function runCli(args: string[], cli: Cli): Promise<number> {
   const [command, arg] = args
   try {
@@ -108,6 +119,8 @@ export async function runCli(args: string[], cli: Cli): Promise<number> {
         return await sendOutbox(cli)
       case 'migrate':
         return await migrateDb(cli)
+      case 'setup-code':
+        return await setupCode(cli)
       default:
         cli.err(USAGE)
         return 2

@@ -187,3 +187,16 @@ describe('usage', () => {
     expect(err[0]).toMatch(/^usage: smt/)
   })
 })
+
+describe('smt setup-code', () => {
+  it('stores a hashed code and prints the plain one', async () => {
+    expect(await runCli(['setup-code'], cli({ DATABASE_URL: 'postgres://x' }))).toBe(0)
+    expect(out[0]).toMatch(/^setup code: \S{8} \(valid 15 minutes, one use\)$/)
+    expect(queries.some((text) => text.includes('setup_codes'))).toBe(true)
+  })
+
+  it('needs DATABASE_URL', async () => {
+    expect(await runCli(['setup-code'], cli())).toBe(1)
+    expect(err).toEqual(['DATABASE_URL is not set'])
+  })
+})
