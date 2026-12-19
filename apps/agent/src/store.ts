@@ -9,12 +9,20 @@ export type OutboxRow = {
   sent_at: string | null
 }
 
+export type Logged = 'ticks' | 'cards' | 'call_ledger'
+
 export type Store = {
   enqueue(table: string, row: object): void
   takeUnsent(limit: number): OutboxRow[]
   markSent(ids: number[]): void
   addFrame(frame: Frame): void
   framesBetween(from: string, to: string): Frame[]
+  logged<T extends { id: string }>(
+    table: Logged,
+    field: 'ts' | 'end_ts',
+    from: string,
+    to: string,
+  ): T[]
   get(key: string): string | undefined
   set(key: string, value: string | null): void
   close(): void
@@ -86,6 +94,24 @@ export function openStore(path: string, now: () => Date = () => new Date()): Sto
         .prepare('select * from frames where ts >= ? and ts < ? order by ts, monitor')
         .all(from, to) as FrameRow[]
       return rows.map((r) => ({ ...r, focused: r.focused === 1 }))
+    },
+    logged<T extends { id: string }>(
+      table: Logged,
+      field: 'ts' | 'end_ts',
+      from: string,
+      to: string,
+    ) {
+      const rows = db
+        .prepare(
+          `select row_json from outbox where table_name = ? and json_extract(row_json, ?) >= ? and json_extract(row_json, ?) < ? order by id`,
+        )
+        .all(table, `$.${field}`, from, `$.${field}`, to) as { row_json: string }[]
+      const byId = new Map<string, T>()
+      for (const r of rows) {
+        const row = JSON.parse(r.row_json) as T
+        byId.set(row.id, row)
+      }
+      return [...byId.values()]
     },
     get(key) {
       const row = db.prepare('select value from kv where key = ?').get(key) as

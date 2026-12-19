@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Frame } from '@smt/db'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openStore, type Store } from './store.ts'
 
 const scratch = new URL('../../../.scratch/', import.meta.url).pathname
@@ -84,5 +84,30 @@ describe('kv', () => {
     expect(store.get('k')).toBe('two')
     store.set('k', null)
     expect(store.get('k')).toBeUndefined()
+  })
+})
+
+describe('logged', () => {
+  it('reads queued rows of one table by a time field, the latest version of each id', () => {
+    store.enqueue('ticks', { id: 'a', ts: '2026-12-19T06:00:00.000Z' })
+    store.enqueue('ticks', { id: 'b', ts: '2026-12-19T06:10:00.000Z' })
+    store.enqueue('ticks', { id: 'c', ts: '2026-12-19T07:00:00.000Z' })
+    store.enqueue('cards', { id: 'a', end_ts: '2026-12-19T06:05:00.000Z' })
+    store.enqueue('cards', { id: 'a', end_ts: '2026-12-19T06:06:00.000Z', v: 2 })
+    store.markSent([1])
+    const ticks = store.logged(
+      'ticks',
+      'ts',
+      '2026-12-19T06:00:00.000Z',
+      '2026-12-19T06:15:00.000Z',
+    )
+    expect(ticks.map((t) => t.id)).toEqual(['a', 'b'])
+    const cards = store.logged(
+      'cards',
+      'end_ts',
+      '2026-12-19T06:00:00.000Z',
+      '2026-12-19T07:00:00.000Z',
+    )
+    expect(cards).toEqual([{ id: 'a', end_ts: '2026-12-19T06:06:00.000Z', v: 2 }])
   })
 })
