@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { db } from '../../../server/clients.ts'
 import { isDay, shiftDay } from '../../../src/clock.ts'
-import { loadMetrics } from '../../../src/metrics.ts'
+import { hours, loadMetrics } from '../../../src/metrics.ts'
 import { first, type SearchParams } from '../../../src/params.ts'
 import { presetHref, presetOf } from '../../../src/range.ts'
 import { today } from '../../../src/timeline.ts'
@@ -16,9 +16,7 @@ const PRESETS = [
   ['month', '30 days'],
 ] as const
 
-function hours(min: number): string {
-  return `${Math.floor(min / 60)} h ${min % 60} min`
-}
+const minutes = (min: number | null) => (min === null ? 'none yet' : hours(min))
 
 export default async function Metrics({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams
@@ -54,6 +52,11 @@ export default async function Metrics({ searchParams }: { searchParams: SearchPa
           Custom
         </Link>
       </nav>
+      <div className="row">
+        <Link className="btn" href="/metrics/tests">
+          Test set
+        </Link>
+      </div>
       {m === null && (
         <EmptyState
           why="That range is not valid."
@@ -83,7 +86,29 @@ export default async function Metrics({ searchParams }: { searchParams: SearchPa
                   <span className="list-value">{m.totals.switches}</span>
                 </div>
               </li>
+              <li>
+                <div className="list-row">
+                  <span className="list-label">Meetings</span>
+                  <span className="list-value">{minutes(m.totals.meeting_min)}</span>
+                </div>
+              </li>
+              <li>
+                <div className="list-row">
+                  <span className="list-label">Longest focus block</span>
+                  <span className="list-value">{minutes(m.totals.longest_focus_min)}</span>
+                </div>
+              </li>
+              <li>
+                <div className="list-row">
+                  <span className="list-label">Unknown time</span>
+                  <span className="list-value">{minutes(m.totals.unknown_min)}</span>
+                </div>
+              </li>
             </ul>
+            <p className="group-note">
+              Meetings, longest focus block and unknown time come from the daily summaries,{' '}
+              {m.summarised_days} of {m.days.length} days in this range.
+            </p>
           </section>
           <section className="group">
             <h2 className="group-title">Minutes per day</h2>

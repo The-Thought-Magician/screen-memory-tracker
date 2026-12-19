@@ -1,7 +1,7 @@
 import { migrate, type Query } from '@smt/db'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { memoryDb } from '../../../packages/db/test/pg.ts'
-import { dayRange, FOCUS_CATEGORIES, loadMetrics } from '../src/metrics.ts'
+import { dayRange, FOCUS_CATEGORIES, hours, loadMetrics } from '../src/metrics.ts'
 import { addCard, addTick, addTicksEvery2Min } from './seed.ts'
 
 let q: Query
@@ -26,6 +26,15 @@ beforeAll(async () => {
   await addCard(q, 'cM', '2026-12-19T20:00:00Z', '2026-12-21T10:00:00Z', 'Coding', 'Marathon')
 })
 afterAll(() => close())
+
+const empty = {
+  active_min: 0,
+  focus_min: 0,
+  switches: 0,
+  meeting_min: null,
+  longest_focus_min: null,
+  unknown_min: null,
+}
 
 describe('dayRange', () => {
   it('lists inclusive days and rejects bad ranges', () => {
@@ -83,9 +92,96 @@ describe('loadMetrics', () => {
   it('returns zero rows for days with no data', async () => {
     const m = await loadMetrics(q, '2027-01-01', '2027-01-02')
     expect(m.days).toEqual([
-      { day: '2027-01-01', active_min: 0, focus_min: 0, switches: 0 },
-      { day: '2027-01-02', active_min: 0, focus_min: 0, switches: 0 },
+      { ...empty, day: '2027-01-01' },
+      { ...empty, day: '2027-01-02' },
     ])
     expect(m.apps).toEqual([])
+    expect(m.totals).toMatchObject({
+      meeting_min: null,
+      longest_focus_min: null,
+      unknown_min: null,
+    })
+  })
+})
+
+describe('daily summaries', () => {
+  const built = { prompt_version: 'v1', model: 'code', built_at: '2027-01-08T00:00:00Z' }
+
+  beforeAll(async () => {
+    // 2027-01-05 runs 2027-01-04T22:30Z to 2027-01-05T22:30Z; 01-07 has ticks and no summary.
+    await addTicksEvery2Min(q, 's5', '2027-01-04T23:00:00Z', '2027-01-04T23:18:00Z', 'Code.exe')
+    await addTicksEvery2Min(q, 's7', '2027-01-06T23:00:00Z', '2027-01-06T23:18:00Z', 'Code.exe')
+    await q(
+      `INSERT INTO days (id, metrics, prompt_version, model, built_at) VALUES
+       ('2027-01-05', $1::jsonb, $3, $4, $5),
+       ('2027-01-06', '{}', $3, $4, $5),
+       ('2027-01-07', '{"window_min": 600, "active_min": 999, "meeting_min": 5}', $3, $4, $5),
+       ('2027-01-08', $2::jsonb, $3, $4, $5)`,
+      [
+        JSON.stringify({
+          window_min: 1440,
+          active_min: 100,
+          focus_min: 60,
+          context_switches: 7,
+          meeting_min: 45,
+          longest_focus_min: 90,
+          unknown_min: 300,
+        }),
+        JSON.stringify({
+          window_min: 1440,
+          active_min: 10,
+          focus_min: 5,
+          context_switches: 1,
+          meeting_min: 15,
+          longest_focus_min: 120,
+          unknown_min: 20,
+        }),
+        built.prompt_version,
+        built.model,
+        built.built_at,
+      ],
+    )
+  })
+
+  it('uses the stored numbers where a day has them, even when the ticks say otherwise', async () => {
+    const m = await loadMetrics(q, '2027-01-05', '2027-01-05')
+    expect(m.days).toEqual([
+      {
+        day: '2027-01-05',
+        active_min: 100,
+        focus_min: 60,
+        switches: 7,
+        meeting_min: 45,
+        longest_focus_min: 90,
+        unknown_min: 300,
+      },
+    ])
+  })
+
+  it('falls back to the ticks for an empty row and a partial row built before the day closed', async () => {
+    const m = await loadMetrics(q, '2027-01-06', '2027-01-07')
+    expect(m.days.map((d) => [d.day, d.active_min, d.meeting_min])).toEqual([
+      ['2027-01-06', 0, null],
+      ['2027-01-07', 20, null],
+    ])
+    expect(m.summarised_days).toBe(0)
+  })
+
+  it('sums meetings and unknown time, takes the longest block and counts summarised days', async () => {
+    const m = await loadMetrics(q, '2027-01-05', '2027-01-08')
+    expect(m.totals).toMatchObject({
+      active_min: 100 + 20 + 10,
+      focus_min: 60 + 5,
+      switches: 8,
+      meeting_min: 60,
+      longest_focus_min: 120,
+      unknown_min: 320,
+    })
+    expect(m.summarised_days).toBe(2)
+  })
+
+  it('writes durations as hours and minutes', () => {
+    expect(hours(134.4)).toBe('2 h 14 min')
+    expect(hours(0)).toBe('0 h 0 min')
   })
 })

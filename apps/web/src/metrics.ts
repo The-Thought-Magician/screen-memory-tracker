@@ -7,6 +7,7 @@ export const FOCUS_CATEGORIES = ['Work', 'Coding', 'Writing', 'Research', 'Desig
 
 const TICK_MIN = 2
 const MAX_DAYS = 92
+const DAY_MIN = 1440
 const TOP_APPS = 10
 
 export type DayMetrics = {
@@ -14,6 +15,9 @@ export type DayMetrics = {
   active_min: number
   focus_min: number
   switches: number
+  meeting_min: number | null
+  longest_focus_min: number | null
+  unknown_min: number | null
 }
 
 export type Metrics = {
@@ -21,7 +25,20 @@ export type Metrics = {
   to: string
   days: DayMetrics[]
   apps: { app: string; active_min: number }[]
-  totals: { active_min: number; focus_min: number; switches: number }
+  totals: {
+    active_min: number
+    focus_min: number
+    switches: number
+    meeting_min: number | null
+    longest_focus_min: number | null
+    unknown_min: number | null
+  }
+  summarised_days: number
+}
+
+export function hours(min: number): string {
+  const whole = Math.round(min)
+  return `${Math.floor(whole / 60)} h ${whole % 60} min`
 }
 
 export function dayRange(from: string, to: string): string[] {
@@ -85,6 +102,19 @@ GROUP BY t.fg_app
 ORDER BY active_ticks DESC, app
 LIMIT ${TOP_APPS}`
 
+type Stored = Record<string, unknown>
+
+const stored = (m: Stored, key: string): number | null => {
+  const v = m[key]
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+async function summaries(q: Query, days: string[]): Promise<Map<string, Stored>> {
+  const rows = await q('SELECT id, metrics FROM days WHERE id = ANY($1::text[])', [days])
+  const closed = rows.filter((r) => stored((r.metrics ?? {}) as Stored, 'window_min') === DAY_MIN)
+  return new Map(closed.map((r) => [String(r.id), (r.metrics ?? {}) as Stored]))
+}
+
 async function rangeOffset(q: Query, from: string, to: string): Promise<number> {
   const first = dayBounds(from, DEFAULT_OFFSET_MIN).from
   const last = dayBounds(to, DEFAULT_OFFSET_MIN).to
@@ -105,19 +135,34 @@ export async function loadMetrics(q: Query, from: string, to: string): Promise<M
     }),
   )
   const focus = FOCUS_CATEGORIES.map((c) => c.toLowerCase())
-  const [minutes, switches, apps] = await Promise.all([
+  const [minutes, switches, apps, rolled] = await Promise.all([
     q(MINUTES_SQL, [windows, focus]),
     q(SWITCHES_SQL, [windows]),
     q(APPS_SQL, [windows]),
+    summaries(q, days),
   ])
   const switchesByDay = new Map(switches.map((r) => [String(r.day), Number(r.switches)]))
-  const perDay = minutes.map((r) => ({
-    day: String(r.day),
-    active_min: Number(r.active_ticks) * TICK_MIN,
-    focus_min: Number(r.focus_ticks) * TICK_MIN,
-    switches: switchesByDay.get(String(r.day)) ?? 0,
-  }))
+  const perDay = minutes.map((r): DayMetrics => {
+    const day = String(r.day)
+    const own = rolled.get(day) ?? {}
+    return {
+      day,
+      active_min: stored(own, 'active_min') ?? Number(r.active_ticks) * TICK_MIN,
+      focus_min: stored(own, 'focus_min') ?? Number(r.focus_ticks) * TICK_MIN,
+      switches: stored(own, 'context_switches') ?? switchesByDay.get(day) ?? 0,
+      meeting_min: stored(own, 'meeting_min'),
+      longest_focus_min: stored(own, 'longest_focus_min'),
+      unknown_min: stored(own, 'unknown_min'),
+    }
+  })
   const sum = (pick: (d: DayMetrics) => number) => perDay.reduce((n, d) => n + pick(d), 0)
+  const known = (pick: (d: DayMetrics) => number | null) => {
+    const values = perDay.flatMap((d) => pick(d) ?? [])
+    return values.length === 0 ? null : values
+  }
+  const longest = known((d) => d.longest_focus_min)
+  const total = (pick: (d: DayMetrics) => number | null) =>
+    known(pick)?.reduce((n, v) => n + v, 0) ?? null
   return {
     from,
     to,
@@ -127,6 +172,10 @@ export async function loadMetrics(q: Query, from: string, to: string): Promise<M
       active_min: sum((d) => d.active_min),
       focus_min: sum((d) => d.focus_min),
       switches: sum((d) => d.switches),
+      meeting_min: total((d) => d.meeting_min),
+      longest_focus_min: longest && Math.max(...longest),
+      unknown_min: total((d) => d.unknown_min),
     },
+    summarised_days: rolled.size,
   }
 }

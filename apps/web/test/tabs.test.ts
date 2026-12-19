@@ -9,6 +9,7 @@ describe('activeTab', () => {
 
   it('matches nested paths and falls back to the timeline', () => {
     expect(activeTab('/metrics/x').name).toBe('metrics')
+    expect(activeTab('/metrics/tests').name).toBe('metrics')
     expect(activeTab('/nowhere').name).toBe('timeline')
   })
 })

@@ -6,6 +6,7 @@ import { EmptyState } from '../app/_ui/EmptyState.tsx'
 import { TabBar } from '../app/_ui/TabBar.tsx'
 import { TopBar } from '../app/_ui/TopBar.tsx'
 import { WaitingBanner } from '../app/_ui/WaitingBanner.tsx'
+import { RejectButton } from '../app/(app)/metrics/tests/reject-button.tsx'
 
 describe('TabBar', () => {
   it('lists four links and marks only the current one', () => {
@@ -60,5 +61,14 @@ describe('dialogs', () => {
     expect(out).toContain('role="alertdialog"')
     expect(out).toContain('Cancel')
     expect(out).toContain('Send the report')
+  })
+})
+
+describe('RejectButton', () => {
+  it('shows a danger button and keeps the dialog closed until it is pressed', () => {
+    const out = renderToStaticMarkup(<RejectButton action={async () => {}} text="Which page?" />)
+    expect(out).toContain('btn text danger')
+    expect(out).toContain('Reject')
+    expect(out).not.toContain('alertdialog')
   })
 })
