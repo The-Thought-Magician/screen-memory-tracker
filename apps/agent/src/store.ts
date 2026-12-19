@@ -62,6 +62,7 @@ type FrameRow = Omit<Frame, 'focused'> & { focused: number }
 export function openStore(path: string, now: () => Date = () => new Date()): Store {
   const db = new DatabaseSync(path)
   db.exec('pragma journal_mode = wal')
+  db.exec('pragma synchronous = normal')
   db.exec(SCHEMA)
   return {
     enqueue(table, row) {
@@ -79,7 +80,9 @@ export function openStore(path: string, now: () => Date = () => new Date()): Sto
     markSent(ids) {
       const mark = db.prepare('update outbox set sent_at = ? where id = ?')
       const at = now().toISOString()
+      db.exec('begin')
       for (const id of ids) mark.run(at, id)
+      db.exec('commit')
     },
     dropSent(before) {
       const res = db
