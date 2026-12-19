@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { pendingWindows } from './backfill.ts'
+import { backfillDue, pendingWindows } from './backfill.ts'
 import { batchKey } from './batch.ts'
 import { openStore, type Store } from './store.ts'
 
@@ -67,5 +67,33 @@ describe('pendingWindows', () => {
     const got = pendingWindows(store, dir, NOW)
     expect(got).toHaveLength(40)
     expect(got[0]?.from_ts).toBe('2026-12-10T11:00:00.000Z')
+  })
+})
+
+describe('backfillDue', () => {
+  const busy = { locked: false, idle_sec: 10 }
+  const day = new Date('2026-12-19T08:00:00Z')
+  const hourMs = 3_600_000
+
+  it('runs while the screen is locked or idle', () => {
+    expect(backfillDue(undefined, day, { locked: true, idle_sec: 0 })).toBe(true)
+    expect(backfillDue(undefined, day, { locked: false, idle_sec: 300 })).toBe(true)
+  })
+
+  it('waits while the owner is working in the daytime', () => {
+    expect(backfillDue(undefined, day, busy)).toBe(false)
+  })
+
+  it('runs between 01:00 and 06:00 IST even when the screen is busy', () => {
+    expect(backfillDue(undefined, new Date('2026-12-18T19:30:00Z'), busy)).toBe(true)
+    expect(backfillDue(undefined, new Date('2026-12-19T00:29:00Z'), busy)).toBe(true)
+    expect(backfillDue(undefined, new Date('2026-12-18T19:29:00Z'), busy)).toBe(false)
+    expect(backfillDue(undefined, new Date('2026-12-19T00:30:00Z'), busy)).toBe(false)
+  })
+
+  it('runs at most once an hour', () => {
+    const idle = { locked: true, idle_sec: 0 }
+    expect(backfillDue(day.getTime() - hourMs + 1, day, idle)).toBe(false)
+    expect(backfillDue(day.getTime() - hourMs, day, idle)).toBe(true)
   })
 })

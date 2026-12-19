@@ -111,3 +111,27 @@ describe('logged', () => {
     expect(cards).toEqual([{ id: 'a', end_ts: '2026-12-19T06:06:00.000Z', v: 2 }])
   })
 })
+
+describe('outbox upkeep', () => {
+  it('counts rows by table and keeps the newest row of a table', () => {
+    store.enqueue('batches', { id: 'a', n: 1 })
+    store.enqueue('ticks', { id: 'b' })
+    store.enqueue('batches', { id: 'a', n: 2 })
+    store.markSent([store.takeUnsent(1)[0]?.id ?? 0])
+    expect(store.counts()).toEqual([
+      { table_name: 'batches', unsent: 1, sent: 1 },
+      { table_name: 'ticks', unsent: 1, sent: 0 },
+    ])
+    expect(store.latest('batches')).toEqual({ id: 'a', n: 2 })
+    expect(store.latest('cards')).toBeUndefined()
+  })
+
+  it('drops only sent rows created before the cutoff', () => {
+    store.enqueue('ticks', { id: 'a' })
+    store.enqueue('ticks', { id: 'b' })
+    store.markSent([store.takeUnsent(1)[0]?.id ?? 0])
+    expect(store.dropSent('2026-12-19T09:00:00.000Z')).toBe(0)
+    expect(store.dropSent('2026-12-19T11:00:00.000Z')).toBe(1)
+    expect(store.takeUnsent(10)).toHaveLength(1)
+  })
+})

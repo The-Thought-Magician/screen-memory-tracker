@@ -9,12 +9,17 @@ export type OutboxRow = {
   sent_at: string | null
 }
 
+export type OutboxCount = { table_name: string; unsent: number; sent: number }
+
 export type Logged = 'ticks' | 'cards' | 'call_ledger'
 
 export type Store = {
   enqueue(table: string, row: object): void
   takeUnsent(limit: number): OutboxRow[]
   markSent(ids: number[]): void
+  dropSent(before: string): number
+  counts(): OutboxCount[]
+  latest<T>(table: string): T | undefined
   addFrame(frame: Frame): void
   framesBetween(from: string, to: string): Frame[]
   logged<T extends { id: string }>(
@@ -75,6 +80,25 @@ export function openStore(path: string, now: () => Date = () => new Date()): Sto
       const mark = db.prepare('update outbox set sent_at = ? where id = ?')
       const at = now().toISOString()
       for (const id of ids) mark.run(at, id)
+    },
+    dropSent(before) {
+      const res = db
+        .prepare('delete from outbox where sent_at is not null and created_at < ?')
+        .run(before)
+      return Number(res.changes)
+    },
+    counts() {
+      return db
+        .prepare(
+          `select table_name, count(*) filter (where sent_at is null) as unsent, count(*) filter (where sent_at is not null) as sent from outbox group by table_name order by table_name`,
+        )
+        .all() as OutboxCount[]
+    },
+    latest<T>(table: string) {
+      const row = db
+        .prepare('select row_json from outbox where table_name = ? order by id desc limit 1')
+        .get(table) as { row_json: string } | undefined
+      return row ? (JSON.parse(row.row_json) as T) : undefined
     },
     addFrame(f) {
       db.prepare('insert or replace into frames values (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(

@@ -16,3 +16,19 @@ export function pendingWindows(store: Store, dataDir: string, now: Date): Window
     .reverse()
     .slice(0, PER_RUN)
 }
+
+const BACKFILL_GAP_MS = 3_600_000
+const IST_MIN = 330
+const NIGHT_FROM = 1
+const NIGHT_TO = 6
+const IDLE_SEC = 300
+
+export type Screen = { locked: boolean; idle_sec: number }
+
+// At most once an hour, and only while the screen is locked or idle, or between 01:00 and 06:00 IST.
+export function backfillDue(lastRun: number | undefined, now: Date, screen: Screen): boolean {
+  if (lastRun !== undefined && now.getTime() - lastRun < BACKFILL_GAP_MS) return false
+  const hour = new Date(now.getTime() + IST_MIN * 60_000).getUTCHours()
+  const night = hour >= NIGHT_FROM && hour < NIGHT_TO
+  return night || screen.locked || screen.idle_sec >= IDLE_SEC
+}

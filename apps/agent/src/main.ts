@@ -1,19 +1,34 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { neonQuery } from '@smt/db'
 import sharp from 'sharp'
+import { analyseBatch, capFromEnv } from './analyse.ts'
+import { backfillDue, pendingWindows } from './backfill.ts'
+import { planBatches } from './batch.ts'
 import { createChange } from './change.ts'
+import { createClaude, spawnProcess } from './claude.ts'
+import { drain } from './drain.ts'
+import { dataDirOf, withEnvFile } from './env.ts'
+import { flush } from './flush.ts'
 import { createInstaller } from './install.ts'
+import { createLock, type Lock } from './lock.ts'
+import { isPaused } from './pause.ts'
 import { prune } from './shots.ts'
 import { openStore } from './store.ts'
 import { runTick, startCoverage, stopCoverage, type TickDeps } from './tick.ts'
 import { createDesk, createWorker, makeSpawn } from './worker.ts'
 
 const TICK_MS = 2 * 60_000
-const dataDir = process.env.SMT_DATA_DIR ?? join(homedir(), '.local/share/smt')
+const ANALYSE_MS = 5 * 60_000
+const BACKFILL_CHECK_MS = 10 * 60_000
+const FLUSH_MS = 20 * 60_000
+const DAY_MS = 86_400_000
+const env = withEnvFile(process.env, join(homedir(), '.config/smt/env'))
+const dataDir = dataDirOf(env)
 
 sharp.concurrency(1)
 sharp.cache(false)
@@ -51,48 +66,106 @@ const deps: TickDeps = {
   change: createChange(),
   store: openStore(join(dataDir, 'agent.db')),
   dataDir,
-  paused: () => existsSync(join(dataDir, 'paused')),
+  paused: () => isPaused(dataDir, new Date()),
   newId: randomUUID,
 }
 
-let pruned = ''
+const fail = (job: string) => (error: unknown) => {
+  console.error(`${job} failed: ${error instanceof Error ? error.message : String(error)}`)
+}
+const analysis = createLock(fail('analysis'))
+const backfilling = createLock(fail('backfill'))
+const sending = createLock(fail('flush'))
+const pruning = createLock(fail('prune'))
+const sharedDeps = {
+  store: deps.store,
+  dataDir,
+  claude: createClaude({ spawn: spawnProcess, cwd: join(dataDir, 'claude'), env }),
+  now: () => new Date(),
+  newId: randomUUID,
+  dailyCap: capFromEnv(env),
+}
+const query = env.DATABASE_URL ? neonQuery(env.DATABASE_URL) : undefined
+let lastBackfill: number | undefined
 let timer: NodeJS.Timeout | undefined
+let stopping = false
 
-async function once(): Promise<void> {
+async function tick(): Promise<void> {
   const now = new Date()
   try {
-    const tick = await runTick(deps, now)
-    console.error(`${tick.ts} ${tick.state} frames=${tick.frame_ids.length}`)
-    const day = tick.ts.slice(0, 10)
-    if (day !== pruned) {
-      pruned = day
-      await prune(dataDir, now)
-    }
+    const row = await runTick(deps, now)
+    console.error(`${row.ts} ${row.state} frames=${row.frame_ids.length}`)
   } catch (error) {
-    console.error('tick failed', error)
+    fail('tick')(error)
   }
+}
+
+async function analyse(): Promise<void> {
+  const windows = planBatches(deps.store, new Date())
+  const results = await drain(windows, (w) => analyseBatch(sharedDeps, w))
+  if (results.length > 0) {
+    console.error(`analysis ${results.map((r) => r.status).join(' ')}`)
+  }
+}
+
+async function backfill(): Promise<void> {
+  const now = new Date()
+  const screen = await deps.desk.state()
+  if (!backfillDue(lastBackfill, now, screen)) return
+  const ran = await analysis.run(async () => {
+    lastBackfill = now.getTime()
+    const windows = pendingWindows(deps.store, dataDir, now)
+    const results = await drain(windows, (w) => analyseBatch(sharedDeps, w))
+    console.error(`backfill ${results.length} of ${windows.length} windows`)
+  })
+  if (!ran) console.error('backfill skipped: analysis is running')
+}
+
+async function send(): Promise<void> {
+  if (!query) return
+  const result = await flush(deps.store, query)
+  if (result.error) console.error(`flush stopped: ${result.error}`)
+  else if (result.sent > 0) console.error(`flush sent ${result.sent} rows`)
+}
+
+async function clean(): Promise<void> {
+  const removed = await prune(dataDir, new Date())
+  if (removed > 0) console.error(`prune removed ${removed} day folders`)
+}
+
+function every(ms: number, lock: Lock, task: () => Promise<void>): void {
+  setInterval(() => void lock.run(task), ms)
 }
 
 function schedule(): void {
   timer = setTimeout(
     async () => {
-      await once()
+      await tick()
       schedule()
     },
     TICK_MS - (Date.now() % TICK_MS),
   )
 }
 
-function stop(): void {
+async function stop(): Promise<void> {
+  if (stopping) return
+  stopping = true
   clearTimeout(timer)
   stopCoverage(deps, new Date())
+  await sending.run(send)
   deps.desk.close()
   deps.store.close()
   process.exit(0)
 }
 
-process.on('SIGTERM', stop)
-process.on('SIGINT', stop)
+process.on('SIGTERM', () => void stop())
+process.on('SIGINT', () => void stop())
 startCoverage(deps, new Date())
-await once()
+if (!query) console.error('DATABASE_URL is not set: capturing and queueing only')
+await tick()
 schedule()
+every(ANALYSE_MS, analysis, analyse)
+every(BACKFILL_CHECK_MS, backfilling, backfill)
+every(FLUSH_MS, sending, send)
+every(DAY_MS, pruning, clean)
+void pruning.run(clean)

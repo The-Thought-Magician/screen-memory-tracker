@@ -17,7 +17,7 @@ export type TickDeps = {
 }
 
 const OPEN = 'open_coverage'
-const LAST = 'last_tick_ts'
+export const LAST = 'last_tick_ts'
 
 function cover(deps: TickDeps, row: Coverage): void {
   deps.store.enqueue('coverage', row)

@@ -1,0 +1,20 @@
+[Unit]
+Description=Screen Memory Tracker agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/mnt/c
+EnvironmentFile=%h/.config/smt/env
+ExecStart=@NODE@ @REPO@/apps/agent/src/main.ts
+Restart=always
+RestartSec=5
+Nice=15
+MemoryMax=600M
+CPUQuota=50%
+KillMode=process
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target
