@@ -2,8 +2,22 @@ import { verifySession } from './session.ts'
 
 export type Verdict = 'allow' | 'login' | 'unauthorized'
 
+const ASSETS = new Set([
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-maskable-512.png',
+  '/apple-touch-icon.png',
+])
+
 export function isPublic(pathname: string): boolean {
-  return pathname === '/login' || pathname === '/login/' || pathname.startsWith('/api/auth/')
+  return (
+    pathname === '/login' ||
+    pathname === '/login/' ||
+    pathname.startsWith('/api/auth/') ||
+    ASSETS.has(pathname)
+  )
 }
 
 export async function guard(

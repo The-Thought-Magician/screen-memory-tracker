@@ -5,6 +5,10 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: 'Screen Memory',
+  applicationName: 'Screen Memory',
+  manifest: '/manifest.webmanifest',
+  icons: { icon: '/icon.svg', apple: '/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'Memory', statusBarStyle: 'default' },
   robots: { index: false, follow: false },
 }
 

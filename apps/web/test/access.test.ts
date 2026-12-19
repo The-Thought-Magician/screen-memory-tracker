@@ -17,6 +17,13 @@ describe('isPublic', () => {
     expect(isPublic('/api/ask')).toBe(false)
     expect(isPublic('/')).toBe(false)
   })
+
+  it('serves the install manifest and icons without a session', () => {
+    expect(isPublic('/manifest.webmanifest')).toBe(true)
+    expect(isPublic('/icon-512.png')).toBe(true)
+    expect(isPublic('/apple-touch-icon.png')).toBe(true)
+    expect(isPublic('/icon-1024.png')).toBe(false)
+  })
 })
 
 describe('guard', () => {
