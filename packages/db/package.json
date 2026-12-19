@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./query": "./src/query.ts",
+    "./setup": "./src/setup.ts",
+    "./time": "./src/time.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "1.2.2"
