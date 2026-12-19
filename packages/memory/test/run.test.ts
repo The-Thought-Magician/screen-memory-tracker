@@ -159,6 +159,30 @@ describe('rebuild', () => {
     ).toEqual({ title: 'Model title', model: 'claude-sonnet-5-5' })
   })
 
+  it('keeps a project the nightly job assigned, even when the title is still code-made', async () => {
+    await seed()
+    await rebuild(q, ist(D1, '04:00'), ist(D2, '12:00'), NOW)
+    const free = await q(
+      'SELECT id FROM episodes WHERE project_id IS NULL AND start_ts < $1 LIMIT 1',
+      [ist(D1, '23:00')],
+    )
+    const id = String(free[0]?.id)
+    await q("UPDATE episodes SET project_id = 'p-nightly' WHERE id = $1", [id])
+    await rebuild(q, ist(D1, '04:00'), ist(D1, '23:00'), new Date(NOW.getTime() + 1000))
+    const row = await q('SELECT project_id, model FROM episodes WHERE id = $1', [id])
+    expect(row[0]).toEqual({ project_id: 'p-nightly', model: 'code' })
+  })
+
+  it('keeps the cited ids of a digest that was written', async () => {
+    await seed()
+    await rebuild(q, ist(D1, '04:00'), ist(D2, '12:00'), NOW)
+    await q("UPDATE days SET digest = 'A good day', source_ids = '{ep-1}' WHERE id = $1", [D1])
+    await rebuild(q, ist(D1, '04:00'), ist(D1, '12:00'), new Date(NOW.getTime() + 1000))
+    expect((await q('SELECT source_ids FROM days WHERE id = $1', [D1]))[0]?.source_ids).toEqual([
+      'ep-1',
+    ])
+  })
+
   it('never writes more than 1440 minutes into a day', async () => {
     await seed()
     await rebuild(q, ist(D1, '04:00'), ist(D2, '12:00'), NOW)

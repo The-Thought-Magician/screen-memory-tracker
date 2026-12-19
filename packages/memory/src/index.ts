@@ -1,3 +1,6 @@
 export { parseDue } from './commitments.ts'
 export { canonicalUrl, documentRef, tickets } from './entities.ts'
+export { MODEL as CODE_MODEL } from './rules.ts'
 export { type Rebuilt, rebuild, rebuildRecent } from './run.ts'
+export { addDays, isoWeekId, mondayOf } from './when.ts'
+export { insertRows, KEEP_EXISTING } from './write.ts'

@@ -26,11 +26,12 @@ const ENTITY_CONFLICT = `(id) DO UPDATE SET
   source_ids = EXCLUDED.source_ids, built_at = EXCLUDED.built_at`
 
 const DAY_CONFLICT = `(id) DO UPDATE SET
-  metrics = EXCLUDED.metrics, source_ids = EXCLUDED.source_ids, built_at = EXCLUDED.built_at`
+  metrics = EXCLUDED.metrics, built_at = EXCLUDED.built_at,
+  source_ids = CASE WHEN days.digest IS NULL THEN EXCLUDED.source_ids ELSE days.source_ids END`
 
 const WEEK_CONFLICT = `(id) DO UPDATE SET
-  start_day = EXCLUDED.start_day, metrics = EXCLUDED.metrics, source_ids = EXCLUDED.source_ids,
-  built_at = EXCLUDED.built_at`
+  start_day = EXCLUDED.start_day, metrics = EXCLUDED.metrics, built_at = EXCLUDED.built_at,
+  source_ids = CASE WHEN weeks.digest IS NULL THEN EXCLUDED.source_ids ELSE weeks.source_ids END`
 
 function daysBetween(from: string, to: string): string[] {
   const days: string[] = []
@@ -38,26 +39,23 @@ function daysBetween(from: string, to: string): string[] {
   return days
 }
 
-async function keepModelTitles(
-  q: Query,
-  episodes: Episode[],
-  lo: string,
-  hi: string,
-): Promise<void> {
+async function keepModelWork(q: Query, episodes: Episode[], lo: string, hi: string): Promise<void> {
   const rows = await q(
-    `SELECT id, title, summary, prompt_version, model FROM episodes
-     WHERE start_ts >= $1 AND start_ts < $2 AND model <> $3`,
-    [lo, hi, MODEL],
+    `SELECT id, title, summary, prompt_version, model, project_id FROM episodes
+     WHERE start_ts >= $1 AND start_ts < $2`,
+    [lo, hi],
   )
   const kept = new Map(rows.map((r) => [String(r.id), r]))
   for (const e of episodes) {
     const old = kept.get(e.id)
-    if (old) {
+    if (!old) continue
+    if (old.model !== MODEL) {
       e.title = String(old.title)
       e.summary = String(old.summary)
       e.prompt_version = String(old.prompt_version)
       e.model = String(old.model)
     }
+    if (e.project_id === null && old.project_id !== null) e.project_id = String(old.project_id)
   }
 }
 
@@ -103,7 +101,7 @@ export async function rebuild(
   const episodes = segment({ ...data, captures: data.captures, projectOf, builtAt }).filter(
     (e) => e.start_ts >= lo && e.start_ts < hi,
   )
-  await keepModelTitles(q, episodes, lo, hi)
+  await keepModelWork(q, episodes, lo, hi)
   await upsertRows(q, 'episodes', episodes)
   await q(
     'DELETE FROM episodes WHERE start_ts >= $1 AND start_ts < $2 AND NOT (id = ANY($3::text[]))',
